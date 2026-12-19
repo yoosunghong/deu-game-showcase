@@ -1,6 +1,6 @@
 // Firebase 로그인(Auth)과 데이터베이스(Firestore)를 사용합니다.
-import { FIREBASE, isSchool } from './config.js?v=85f4ce881d';
-import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=85f4ce881d';
+import { FIREBASE, isSchool } from './config.js?v=520de25a6a';
+import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=520de25a6a';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import * as A from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import * as F from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
@@ -111,24 +111,40 @@ export const deleteAccount = wrap(async password => {
 
 export const listGames = wrap(async () => (await F.getDocs(F.query(games, F.orderBy('createdAt', 'desc')))).docs.map(read));
 export const getGame = wrap(async gid => { const d = await F.getDoc(F.doc(games, gid)); return d.exists() ? read(d) : null; });
+// 팀원 연락처는 학교 메일 인증 회원만 볼 수 있도록 games/{id}/private/contacts에 따로 둡니다.
+const contactsRef = gid => F.doc(db, 'games', gid, 'private', 'contacts');
+// 팀원 순서대로 연락처 목록. 볼 수 없거나 없으면 빈 목록입니다.
+export const getContacts = async gid => F.getDoc(contactsRef(gid)).then(d => d.exists() ? d.data().list : [], () => []);
 // 새 게임이면 { id, reward }를 돌려줍니다. reward는 받은 보상(없으면 null)입니다.
-export const saveGame = wrap(async (gid, data) => {
-  if (gid) { await F.updateDoc(F.doc(games, gid), data); return { id: gid, reward: null }; }
-  const u = auth.currentUser, ref = F.doc(games);
+// contacts는 data.members와 같은 순서, 같은 개수의 연락처 목록입니다.
+export const saveGame = wrap(async (gid, data, contacts = []) => {
+  const ref = gid ? F.doc(games, gid) : F.doc(games);
+  const putContacts = b => {
+    if (contacts.some(Boolean)) b.set(contactsRef(ref.id), { list: contacts });
+    else if (gid) b.delete(contactsRef(ref.id));
+  };
+  if (gid) {
+    const b = F.writeBatch(db);
+    b.update(ref, data); putContacts(b);
+    await b.commit();
+    return { id: gid, reward: null };
+  }
+  const u = auth.currentUser;
   const game = { ...data, ownerId: u.uid, ownerName: u.displayName, createdAt: F.serverTimestamp() };
   const reward = await save(withReward => {
     const b = F.writeBatch(db);
-    b.set(ref, game);
+    b.set(ref, game); putContacts(b);
     if (withReward) grant(b, 'game', `g_${ref.id}`, ref.id);
     return b.commit();
   }, 'game', profile && Date.now() >= gameRewardReadyAt());
   return { id: ref.id, reward };
 });
 export const deleteGame = wrap(async gid => {
-  const { docs } = await F.getDocs(comments(gid)); // 하위 댓글은 자동으로 지워지지 않아서 먼저 지웁니다.
-  for (let i = 0; i < docs.length; i += 400) {
+  const { docs } = await F.getDocs(comments(gid)); // 하위 문서는 자동으로 지워지지 않아서 먼저 지웁니다.
+  const refs = [contactsRef(gid), ...docs.map(d => d.ref)];
+  for (let i = 0; i < refs.length; i += 400) {
     const batch = F.writeBatch(db);
-    docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+    refs.slice(i, i + 400).forEach(r => batch.delete(r));
     await batch.commit();
   }
   await F.deleteDoc(F.doc(games, gid));

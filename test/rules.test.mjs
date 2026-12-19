@@ -107,6 +107,25 @@ check('관리자는 피드백을 지운다', await del(`${g}/comments/8`, boss.t
 check('다른 회원은 게임을 지우지 못한다', await del(g, c.token), false);
 check('스스로 관리자가 되지 못한다', await commit([{ update: { name: `${DOCS}/admins/${c.uid}`, fields: {} } }], c.token), false);
 
+console.log('— 팀원과 연락처');
+const T = gid('team'), crewOf = n => Array.from({ length: n }, (_, i) => ({ role: '프로그래밍', name: `팀원${i}` }));
+const contacts = (path, list, token) => create(`${path}/private/contacts`, { list }, token, []);
+check('팀원을 적어 게임을 등록한다', await create(`games/${T}`, game(a, { members: crewOf(3) }), a.token), true);
+check('팀원은 8명까지만 적는다', await create(`games/${gid('t9')}`, game(a, { members: crewOf(9) }), a.token), false);
+check('팀원 닉네임은 비울 수 없다', await create(`games/${gid('t0')}`, game(a, { members: [{ role: '아트', name: '' }] }), a.token), false);
+check('팀원 항목에 다른 값을 넣지 못한다', await create(`games/${gid('tx')}`, game(a, { members: [{ role: '아트', name: 'x', phone: '010' }] }), a.token), false);
+check('등록자는 팀원 연락처를 저장한다', await contacts(`games/${T}`, ['010-1234-5678', 'm@office.deu.ac.kr', ''], a.token), true);
+check('잘못된 연락처를 막는다', await patch(`games/${T}/private/contacts`, { list: ['<script>', '', ''] }, a.token), false);
+check('연락처 수가 팀원 수와 다르면 막는다', await patch(`games/${T}/private/contacts`, { list: ['010-1234-5678'] }, a.token), false);
+check('다른 회원은 연락처를 고치지 못한다', await patch(`games/${T}/private/contacts`, { list: ['010-0000-0000', '', ''] }, c.token), false);
+check('인증 회원은 연락처를 본다', await read(`games/${T}/private/contacts`, c.token), true);
+check('비로그인은 연락처를 보지 못한다', await read(`games/${T}/private/contacts`), false);
+check('미인증 회원은 연락처를 보지 못한다', await read(`games/${T}/private/contacts`, b.token), false);
+check('외부 이메일은 연락처를 보지 못한다', await read(`games/${T}/private/contacts`, out.token), false);
+check('등록자는 팀원을 고친다', await commit([W.patch(`games/${T}`, { members: crewOf(2) }), W.patch(`games/${T}/private/contacts`, { list: ['', '010 1111 2222'] })], a.token), true);
+check('다른 회원은 연락처를 지우지 못한다', await del(`games/${T}/private/contacts`, c.token), false);
+check('관리자는 게임과 연락처를 지운다', await commit([W.del(`games/${T}/private/contacts`), W.del(`games/${T}`)], boss.token), true);
+
 console.log('— 프로필');
 const d = await person('newbie', true);
 check('미인증 회원은 프로필을 만들지 못한다', await create(`users/${b.uid}`, fresh(b), b.token), false);

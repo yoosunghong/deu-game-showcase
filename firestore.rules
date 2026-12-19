@@ -12,8 +12,23 @@ service cloud.firestore {
     }
 
     function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    // 팀원: 역할과 닉네임은 공개, 연락처는 games/{id}/private/contacts에 따로 둡니다(최대 8명).
+    function crew(m) { return m is map && m.keys().hasOnly(['role', 'name']) && m.keys().hasAll(['role', 'name']) && text(m.role, 0, 20) && text(m.name, 1, 20); }
+    function crewList(l) {
+      return l is list && l.size() <= 8
+        && (l.size() < 1 || crew(l[0])) && (l.size() < 2 || crew(l[1])) && (l.size() < 3 || crew(l[2])) && (l.size() < 4 || crew(l[3]))
+        && (l.size() < 5 || crew(l[4])) && (l.size() < 6 || crew(l[5])) && (l.size() < 7 || crew(l[6])) && (l.size() < 8 || crew(l[7]));
+    }
+    // 연락처: 비워 두거나, 전화번호 또는 이메일
+    function contact(c) { return c is string && c.size() <= 100 && c.matches('([0-9+() -]{7,20}|[^@ ]+@[^@ ]+[.][^@ ]+)?'); }
+    function contactList(l) {
+      return l is list && l.size() <= 8
+        && (l.size() < 1 || contact(l[0])) && (l.size() < 2 || contact(l[1])) && (l.size() < 3 || contact(l[2])) && (l.size() < 4 || contact(l[3]))
+        && (l.size() < 5 || contact(l[4])) && (l.size() < 6 || contact(l[5])) && (l.size() < 7 || contact(l[6])) && (l.size() < 8 || contact(l[7]));
+    }
     function validGame(d) {
-      return d.keys().hasOnly(['title', 'team', 'summary', 'description', 'genre', 'platform', 'year', 'youtubeId', 'buildUrl', 'ownerId', 'ownerName', 'createdAt'])
+      return d.keys().hasOnly(['title', 'team', 'summary', 'description', 'genre', 'platform', 'year', 'youtubeId', 'buildUrl', 'members', 'ownerId', 'ownerName', 'createdAt'])
+        && crewList(d.get('members', []))
         && text(d.title, 1, 60) && text(d.team, 1, 60) && text(d.summary, 1, 120) && text(d.description, 0, 5000)
         && text(d.genre, 1, 20) && text(d.platform, 1, 20)
         && d.year is int && d.year >= 2000 && d.year <= 2100
@@ -84,6 +99,18 @@ service cloud.firestore {
           && request.resource.data.authorName == request.auth.token.name
           && request.resource.data.createdAt == request.time;
         allow delete: if request.auth != null && (resource.data.authorId == request.auth.uid || game().ownerId == request.auth.uid || isAdmin());
+      }
+
+      // 팀원 연락처: 학교 메일 인증 회원만 볼 수 있습니다. 팀원 목록과 순서, 개수가 같아야 합니다.
+      match /private/{docId} {
+        function gamePath() { return /databases/$(database)/documents/games/$(gameId); }
+        allow read: if member();
+        allow create, update: if member() && docId == 'contacts'
+          && getAfter(gamePath()).data.ownerId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['list']) && contactList(request.resource.data.list)
+          && request.resource.data.list.size() == getAfter(gamePath()).data.get('members', []).size();
+        allow delete: if request.auth != null
+          && ((exists(gamePath()) && get(gamePath()).data.ownerId == request.auth.uid) || isAdmin());
       }
     }
 

@@ -1,6 +1,6 @@
-import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS } from './config.js?v=85f4ce881d';
-import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=85f4ce881d';
-import { cover, arcade, avatar } from './art.js?v=85f4ce881d';
+import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS } from './config.js?v=520de25a6a';
+import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=520de25a6a';
+import { cover, arcade, avatar } from './art.js?v=520de25a6a';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -89,6 +89,14 @@ function blocked() {
   return false;
 }
 
+// 팀원: 역할, 닉네임, 연락처(전화번호나 이메일, 선택)
+const MAX_CREW = 8;
+const ROLES = ['기획', '프로그래밍', '아트', '사운드', 'QA', '레벨 디자인'];
+const isEmail = c => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c);
+const isPhone = c => /^[0-9+() -]{7,20}$/.test(c);
+const contactLink = c => isEmail(c) ? `<a href="mailto:${esc(c)}">${esc(c)}</a>` : isPhone(c) ? `<a href="tel:${esc(c.replace(/[^0-9+]/g, ''))}">${esc(c)}</a>` : '';
+const crewRow = (m = {}, c = '') => `<li class="crew-row"><input data-f="role" aria-label="역할" placeholder="역할" maxlength="20" list="roles" value="${esc(m.role)}"><input data-f="name" aria-label="닉네임" placeholder="닉네임" maxlength="20" value="${esc(m.name)}"><input data-f="contact" aria-label="연락처" placeholder="전화번호 또는 이메일 (선택)" maxlength="100" value="${esc(c)}"><button type="button" class="text" data-x>빼기</button></li>`;
+
 const card = g => `<li><a class="game" href="#/game/${esc(g.id)}">${cover(g)}<h3>${esc(g.title)}</h3><p>${esc(g.summary)}</p><p class="meta">${esc([g.team, g.genre, g.year].join(', '))}</p></a></li>`;
 
 const perks = () => `<ul class="perks">
@@ -134,12 +142,17 @@ async function detail(t, id) {
   ${/^[\w-]{11}$/.test(g.youtubeId) ? `<iframe class="video" src="https://www.youtube-nocookie.com/embed/${g.youtubeId}" title="${esc(g.title)} 영상" allow="encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>` : cover(g)}
   </div><div class="side"><h1>${esc(g.title)}</h1><p>${esc(g.summary)}</p>
   <dl><dt>팀</dt><dd>${esc(g.team)}</dd><dt>장르</dt><dd>${esc(g.genre)}</dd><dt>연도</dt><dd>${esc(g.year)}</dd><dt>플랫폼</dt><dd>${esc(g.platform)}</dd><dt>등록</dt><dd id="owner">${who(g.ownerName)}</dd></dl>
+  ${g.members?.length ? `<div class="stack crew-box"><h3>팀원</h3><ul class="crew-list">${g.members.map((m, i) => `<li><span class="role">${esc(m.role || '팀원')}</span><b>${esc(m.name)}</b><span class="ct" data-i="${i}"></span></li>`).join('')}</ul>${isMember() ? '' : '<p class="note">연락처는 학교 이메일 인증 회원에게만 보입니다.</p>'}</div>` : ''}
   ${build ? `<a class="btn go" href="${esc(build.href)}" target="_blank" rel="noopener noreferrer">${verb}</a><p class="note">외부 사이트(${esc(build.hostname)})로 이동합니다.</p>` : '<p class="note">아직 공개된 빌드가 없습니다.</p>'}
   ${canEdit(g) ? `<div class="row">${mine ? `<a class="btn" href="#/edit/${esc(g.id)}">수정</a>` : ''}<button class="btn bad" id="del">삭제</button></div>` : ''}<p class="err" id="msg" role="alert"></p></div>
   ${g.description ? `<div><h2>게임 소개</h2><p class="pre" style="margin-top:14px">${esc(g.description)}</p></div>` : ''}</div></section>
   <section class="band talk"><div class="in"><h2>피드백 <span id="count" class="num"></span></h2>${talk}<ul id="cl"></ul></div></section>`);
 
   onClick('#del', async () => { if (await ask(`'${g.title}'과 달린 피드백을 모두 삭제할까요? 되돌릴 수 없습니다.`)) { await api.deleteGame(id); go('/'); } });
+  if (g.members?.length && isMember()) api.getContacts(id).then(list => {
+    if (t !== turn) return;
+    list.forEach((c, i) => { const el = $(`.ct[data-i="${i}"]`); if (el && c) el.innerHTML = contactLink(c); });
+  });
   const load = async () => {
     const list = await api.listComments(id);
     const people = await api.getProfiles([g.ownerId, ...list.map(c => c.authorId)]).catch(() => ({}));
@@ -169,6 +182,7 @@ async function detail(t, id) {
 async function edit(t, id) {
   if (blocked()) return;
   const g = id ? await api.getGame(id) : { year: new Date().getFullYear(), genre: '', platform: '' };
+  const contacts = id ? await api.getContacts(id) : [];
   if (t !== turn) return;
   if (!g || (id && g.ownerId !== user.uid)) return missing();
   const ready = api.gameRewardReadyAt(), wait = Math.ceil((ready - Date.now()) / 3600e3);
@@ -181,16 +195,28 @@ async function edit(t, id) {
   <div class="two"><label>장르<select id="g-genre" name="genre" required>${pick(GENRES, g.genre)}</select></label>
   <label>플랫폼<select id="g-platform" name="platform" required>${pick(PLATFORMS, g.platform)}</select></label>
   <label>제작 연도<input id="g-year" name="year" type="number" required min="2000" max="2100" value="${esc(g.year)}"></label></div>
+  <div class="f" role="group" aria-labelledby="crew-h"><span id="crew-h">팀원</span><small class="hint">선택 항목입니다. 최대 ${MAX_CREW}명. 역할과 닉네임은 누구나 보고, 연락처는 학교 이메일 인증 회원에게만 보입니다. 팀원에게 동의를 받고 적어 주세요.</small>
+  <ul class="crew-rows" id="crew">${(g.members || []).map((m, i) => crewRow(m, contacts[i] || '')).join('')}</ul>
+  <datalist id="roles">${ROLES.map(r => `<option value="${esc(r)}">`).join('')}</datalist><div><button type="button" class="btn" id="add-crew">팀원 추가</button></div></div>
   <label>유튜브 링크<small>선택 항목입니다. 영상 썸네일이 게임 표지로 쓰입니다.</small><input id="g-yt" name="youtube" type="url" maxlength="300" placeholder="https://youtu.be/..." value="${g.youtubeId ? `https://youtu.be/${esc(g.youtubeId)}` : ''}"></label>
   <label>빌드 링크<small>선택 항목입니다. 구글 드라이브, itch.io, GitHub Releases 등의 공유 주소를 넣어 주세요.</small><input id="g-build" name="buildUrl" type="url" maxlength="500" placeholder="https://..." value="${esc(g.buildUrl)}"></label>
   <label>게임 소개<small>조작법과 실행 방법을 적어 두면 좋습니다.</small><textarea id="g-desc" name="description" maxlength="5000" style="min-height:200px">${esc(g.description)}</textarea></label>
   <p class="err" role="alert"></p><div class="row"><button class="btn main">${id ? '저장' : '등록하기'}</button><a class="btn" href="#${id ? `/game/${esc(id)}` : '/'}">취소</a></div></form></div></section>`);
+  const crew = $('#crew'), add = $('#add-crew');
+  const limit = () => { add.disabled = crew.children.length >= MAX_CREW; add.textContent = add.disabled ? `팀원은 ${MAX_CREW}명까지입니다` : '팀원 추가'; };
+  add.addEventListener('click', () => { crew.insertAdjacentHTML('beforeend', crewRow()); limit(); crew.lastElementChild.querySelector('input').focus(); });
+  crew.addEventListener('click', e => { if (e.target.dataset.x !== undefined) { e.target.closest('li').remove(); limit(); add.focus(); } });
+  limit();
   onSubmit($('#gf'), async ({ youtube, ...d }) => {
     if (!d.title || !d.team || !d.summary) throw new Error('게임 이름, 팀 이름, 한 줄 소개를 입력해 주세요.');
+    const rows = [...crew.children].map(li => Object.fromEntries([...li.querySelectorAll('input')].map(i => [i.dataset.f, i.value.trim()]))).filter(r => r.role || r.name || r.contact);
+    if (rows.some(r => !r.name)) throw new Error('팀원 닉네임을 적어 주세요. 필요 없는 줄은 빼기를 누르세요.');
+    const wrong = rows.find(r => r.contact && !isEmail(r.contact) && !isPhone(r.contact));
+    if (wrong) throw new Error(`${wrong.name}의 연락처를 확인해 주세요. 전화번호(010-1234-5678)나 이메일만 적을 수 있습니다.`);
     const yt = youtube ? youtubeId(youtube) : '';
     if (yt === null) throw new Error('유튜브 영상 주소를 확인해 주세요. https://로 시작하는 영상 주소여야 합니다.');
     if (d.buildUrl && !https(d.buildUrl)) throw new Error('빌드 링크는 https://로 시작해야 합니다.');
-    const saved = await api.saveGame(id, { ...d, year: +d.year, youtubeId: yt });
+    const saved = await api.saveGame(id, { ...d, year: +d.year, youtubeId: yt, members: rows.map(({ role, name }) => ({ role, name })) }, rows.map(r => r.contact));
     praise(saved.reward);
     go(`/game/${saved.id}`);
   });
@@ -329,7 +355,8 @@ function shop(t) {
 }
 
 const privacy = () => sheet('개인정보 안내', `<p>가입할 때 학교 이메일, 비밀번호, 닉네임을 받습니다. 이메일은 로그인, 본인 인증, 비밀번호 재설정에만 쓰고 다른 이용자에게 보이지 않습니다.</p>
-  <p>닉네임, 레벨, 코인, 아바타는 프로필로 공개되고, 등록한 게임과 피드백에 함께 보입니다.</p><p>정보는 Google의 Firebase에 저장되며 비밀번호 원문은 운영자도 볼 수 없습니다.</p>
+  <p>닉네임, 레벨, 코인, 아바타는 프로필로 공개되고, 등록한 게임과 피드백에 함께 보입니다.</p><p>게임을 등록할 때 팀원의 역할, 닉네임, 연락처를 적을 수 있습니다. 역할과 닉네임은 공개되고, 연락처는 학교 이메일 인증을 마친 회원에게만 보입니다. 등록하는 사람이 팀원의 동의를 받고 적어야 하며, 게임을 수정하거나 삭제하면 함께 바뀌거나 지워집니다.</p>
+  <p>정보는 Google의 Firebase에 저장되며 비밀번호 원문은 운영자도 볼 수 없습니다.</p>
   <p>내 아바타 화면에서 언제든 탈퇴할 수 있고, 탈퇴하면 계정과 프로필이 삭제됩니다. 등록한 게임과 피드백은 탈퇴 전에 직접 삭제할 수 있습니다.</p>`, false);
 const missing = () => sheet('찾을 수 없습니다', '<p>삭제되었거나 주소가 잘못되었습니다.</p><div><a class="btn main" href="#/">게임 목록으로</a></div>', false);
 
@@ -345,6 +372,6 @@ async function route() {
 addEventListener('hashchange', () => { scrollTo(0, 0); main.focus({ preventScroll: true }); route(); });
 
 try {
-  api = await import('./firebase.js?v=85f4ce881d');
+  api = await import('./firebase.js?v=520de25a6a');
   api.onUser(u => { user = u; route(); });
 } catch (e) { console.error(e); show('오류', '<p class="band">서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); }
