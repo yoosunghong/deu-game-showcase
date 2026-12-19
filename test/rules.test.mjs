@@ -18,6 +18,7 @@ async function person(name, verified, domain = 'office.deu.ac.kr') {
 function val(v) {
   if (v === null) return { nullValue: null };
   if (typeof v === 'number') return { integerValue: String(v) };
+  if (typeof v === 'boolean') return { booleanValue: v };
   if (Array.isArray(v)) return { arrayValue: { values: v.map(val) } };
   if (typeof v === 'object') return { mapValue: { fields: fields(v) } };
   return { stringValue: v };
@@ -28,7 +29,7 @@ const inc = (f, n) => ({ fieldPath: f, increment: { integerValue: String(n) } })
 const union = (f, ...v) => ({ fieldPath: f, appendMissingElements: { values: v.map(val) } });
 const tx = list => list.length ? { updateTransforms: list } : {};
 const W = {
-  create: (path, data, t = [at('createdAt')]) => ({ update: { name: `${DOCS}/${path}`, fields: fields(data) }, currentDocument: { exists: false }, ...tx(t) }),
+  create: (path, data, t = /^games\/[^/]+$/.test(path) ? [at('createdAt'), at('updatedAt')] : [at('createdAt')]) => ({ update: { name: `${DOCS}/${path}`, fields: fields(data) }, currentDocument: { exists: false }, ...tx(t) }),
   patch: (path, data, t = []) => ({ update: { name: `${DOCS}/${path}`, fields: fields(data) }, updateMask: { fieldPaths: Object.keys(data) }, currentDocument: { exists: true }, ...tx(t) }),
   del: path => ({ delete: `${DOCS}/${path}` }),
 };
@@ -37,6 +38,16 @@ const create = (path, data, token, t) => commit([W.create(path, data, t)], token
 const patch = (path, data, token, t) => commit([W.patch(path, data, t)], token);
 const del = (path, token) => commit([W.del(path)], token);
 const read = async (path, token) => (await call('GET', `${FS}/${DOCS}/${path}`, null, token)).status;
+const doc = async (path, token = 'owner') => (await call('GET', `${FS}/${DOCS}/${path}`, null, token)).body.fields;
+const query = async (where, token) => (await post(`${FS}/${DOCS}:runQuery`, { structuredQuery: { from: [{ collectionId: 'games' }], ...(where && { where: { fieldFilter: { field: { fieldPath: where[0] }, op: 'EQUAL', value: val(where[1]) } } }) } }, token)).status;
+// 내용 수정은 수정 시각을 함께 남깁니다.
+const edit = (path, data, token) => patch(path, data, token, [at('updatedAt')]);
+// 피드백은 게임의 피드백 수와 함께 쓰고 지웁니다.
+const addC = (g, cid, data, token, t) => commit([W.create(`${g}/comments/${cid}`, data, t), W.patch(g, { lastComment: cid }, [inc('commentCount', 1)])], token);
+const delC = (g, cid, token) => commit([W.del(`${g}/comments/${cid}`), W.patch(g, { lastComment: cid }, [inc('commentCount', -1)])], token);
+// 좋아요도 게임의 좋아요 수와 함께 누르고 취소합니다.
+const like = (g, u, n = 1, token = u.token) => commit([W.create(`${g}/likes/${u.uid}`, {}, [at('at')]), W.patch(g, {}, [inc('likeCount', n)])], token);
+const unlike = (g, u, token = u.token) => commit([W.del(`${g}/likes/${u.uid}`), W.patch(g, {}, [inc('likeCount', -1)])], token);
 const profile = async (u, token = u.token) => (await call('GET', `${FS}/${DOCS}/users/${u.uid}`, null, token)).body.fields;
 const num = (f, k) => +f[k].integerValue;
 
@@ -46,7 +57,7 @@ const same = (label, got, want) => { const ok = JSON.stringify(got) === JSON.str
 
 const LOOK = { skin: 0, hair: 0, hat: '', face: '', top: '', hand: '', bg: '' };
 const fresh = (u, o = {}) => ({ name: u.name, xp: 0, coins: 50, owned: [], look: LOOK, last: '', gameAt: null, ...o });
-const game = (u, o = {}) => ({ title: 'T', team: 'A', summary: 'S', description: '', genre: 'RPG', platform: 'Windows', year: 2026, links: [{ kind: 'build', url: 'https://example.com/x' }, { kind: 'video', url: 'https://youtu.be/aaaaaaaaaaa' }], ownerId: u.uid, ownerName: u.name, ...o });
+const game = (u, o = {}) => ({ title: 'T', team: 'A', summary: 'S', description: '', genre: 'RPG', platform: 'Windows', year: 2026, links: [{ kind: 'build', url: 'https://example.com/x' }, { kind: 'video', url: 'https://youtu.be/aaaaaaaaaaa' }], category: '', likeCount: 0, commentCount: 0, hidden: false, featured: false, ownerId: u.uid, ownerName: u.name, ...o });
 const com = (u, o = {}) => ({ text: '좋은 게임이에요. 조작감이 좋아요.', authorId: u.uid, authorName: u.name, ...o });
 const gid = s => `${s}${run}`;
 
@@ -58,7 +69,7 @@ const postGame = (u, g, o = {}) => commit([
 ], u.token);
 // 피드백을 남기면서 보상을 받는 한 번의 쓰기
 const postFeedback = (u, g, cid, o = {}) => commit([
-  ...(o.noComment ? [] : [W.create(`games/${g}/comments/${cid}`, com(u, o.comment))]),
+  ...(o.noComment ? [] : [W.create(`games/${g}/comments/${cid}`, com(u, o.comment)), W.patch(`games/${g}`, { lastComment: cid }, [inc('commentCount', 1)])]),
   W.create(`users/${u.uid}/rewards/${o.rid ?? `c_${g}`}`, { kind: 'feedback', game: g, comment: cid, xp: 20, coins: 10, ...o.reward }, [at('at')]),
   W.patch(`users/${u.uid}`, { last: o.rid ?? `c_${g}` }, [inc('xp', o.xp ?? 20), inc('coins', o.coins ?? 10)]),
 ], u.token);
@@ -79,8 +90,8 @@ for (const d of ['deu.ac.kr', 'mail.deu.ac.kr', 'x.office.deu.ac.kr', 'office.de
   const f = await person('fake', true, d);
   check(`${d} 주소는 게임을 등록하지 못한다`, await create(`games/${gid('f' + d.length + d[0])}`, game(f), f.token), false);
 }
-check('이메일 미인증 회원은 피드백을 남기지 못한다', await create(`games/${gid('g')}/comments/b1`, com(b), b.token), false);
-check('외부 이메일은 피드백을 남기지 못한다', await create(`games/${gid('g')}/comments/o1`, com(out), out.token), false);
+check('이메일 미인증 회원은 피드백을 남기지 못한다', await addC(`games/${gid('g')}`, 'b1', com(b), b.token), false);
+check('외부 이메일은 피드백을 남기지 못한다', await addC(`games/${gid('g')}`, 'o1', com(out), out.token), false);
 
 console.log('— 게임과 피드백');
 const g = `games/${gid('g')}`;
@@ -90,23 +101,23 @@ check('따옴표가 든 링크를 막는다', await create(`games/${gid('x5')}`,
 check('정해지지 않은 링크 종류를 막는다', await create(`games/${gid('x8')}`, game(a, { links: [{ kind: 'ad', url: 'https://example.com' }] }), a.token), false);
 check('링크는 5개까지만 넣는다', await create(`games/${gid('x9')}`, game(a, { links: Array(6).fill({ kind: 'etc', url: 'https://example.com' }) }), a.token), false);
 check('링크 5개는 넣는다', await create(`games/${gid('l5')}`, game(a, { links: Array(5).fill({ kind: 'etc', url: 'https://example.com' }) }), a.token), true);
-check('정해지지 않은 항목을 막는다', await create(`games/${gid('x6')}`, game(a, { featured: 'yes' }), a.token), false);
+check('정해지지 않은 항목을 막는다', await create(`games/${gid('x6')}`, game(a, { promo: 'yes' }), a.token), false);
 check('너무 긴 제목을 막는다', await create(`games/${gid('x7')}`, game(a, { title: 'x'.repeat(61) }), a.token), false);
 check('링크 없이도 등록한다', await create(`games/${gid('y')}`, game(a, { links: [] }), a.token), true);
-check('등록자는 수정한다', await patch(g, { title: 'New' }, a.token), true);
-check('다른 회원은 수정하지 못한다', await patch(g, { title: 'Hack' }, c.token), false);
-check('등록자도 소유자를 바꾸지 못한다', await patch(g, { ownerId: c.uid }, a.token), false);
-check('회원은 피드백을 남긴다', await create(`${g}/comments/1`, com(c), c.token), true);
-check('비로그인은 피드백을 남기지 못한다', await create(`${g}/comments/2`, com(c)), false);
-check('남의 이름으로 피드백을 남기지 못한다', await create(`${g}/comments/3`, com(c, { authorName: 'maker' }), c.token), false);
-check('1000자가 넘는 피드백을 막는다', await create(`${g}/comments/4`, com(c, { text: 'x'.repeat(1001) }), c.token), false);
-check('없는 게임에 피드백을 남기지 못한다', await create(`games/${gid('none')}/comments/5`, com(c), c.token), false);
-check('작성 시각을 조작하지 못한다', await create(`${g}/comments/6`, com(c, { createdAt: 1 }), c.token, []), false);
-check('다른 회원은 피드백을 지우지 못한다', await del(`${g}/comments/1`, e.token), false);
-check('작성자는 자기 피드백을 지운다', await del(`${g}/comments/1`, c.token), true);
-await create(`${g}/comments/7`, com(c), c.token); await create(`${g}/comments/8`, com(c), c.token);
-check('게임 등록자는 자기 게임의 피드백을 지운다', await del(`${g}/comments/7`, a.token), true);
-check('관리자는 피드백을 지운다', await del(`${g}/comments/8`, boss.token), true);
+check('등록자는 수정한다', await edit(g, { title: 'New' }, a.token), true);
+check('다른 회원은 수정하지 못한다', await edit(g, { title: 'Hack' }, c.token), false);
+check('등록자도 소유자를 바꾸지 못한다', await edit(g, { ownerId: c.uid }, a.token), false);
+check('회원은 피드백을 남긴다', await addC(g, '1', com(c), c.token), true);
+check('비로그인은 피드백을 남기지 못한다', await addC(g, '2', com(c)), false);
+check('남의 이름으로 피드백을 남기지 못한다', await addC(g, '3', com(c, { authorName: 'maker' }), c.token), false);
+check('1000자가 넘는 피드백을 막는다', await addC(g, '4', com(c, { text: 'x'.repeat(1001) }), c.token), false);
+check('없는 게임에 피드백을 남기지 못한다', await addC(`games/${gid('none')}`, '5', com(c), c.token), false);
+check('작성 시각을 조작하지 못한다', await addC(g, '6', com(c, { createdAt: 1 }), c.token, []), false);
+check('다른 회원은 피드백을 지우지 못한다', await delC(g, '1', e.token), false);
+check('작성자는 자기 피드백을 지운다', await delC(g, '1', c.token), true);
+await addC(g, '7', com(c), c.token); await addC(g, '8', com(c), c.token);
+check('게임 등록자는 자기 게임의 피드백을 지운다', await delC(g, '7', a.token), true);
+check('관리자는 피드백을 지운다', await delC(g, '8', boss.token), true);
 check('다른 회원은 게임을 지우지 못한다', await del(g, c.token), false);
 check('스스로 관리자가 되지 못한다', await commit([{ update: { name: `${DOCS}/admins/${c.uid}`, fields: {} } }], c.token), false);
 
@@ -143,9 +154,82 @@ check('인증 회원은 연락처를 본다', await read(`games/${T}/private/con
 check('비로그인은 연락처를 보지 못한다', await read(`games/${T}/private/contacts`), false);
 check('미인증 회원은 연락처를 보지 못한다', await read(`games/${T}/private/contacts`, b.token), false);
 check('외부 이메일은 연락처를 보지 못한다', await read(`games/${T}/private/contacts`, out.token), false);
-check('등록자는 팀원을 고친다', await commit([W.patch(`games/${T}`, { members: crewOf(2) }), W.patch(`games/${T}/private/contacts`, { list: ['', '010 1111 2222'] })], a.token), true);
+check('등록자는 팀원을 고친다', await commit([W.patch(`games/${T}`, { members: crewOf(2) }, [at('updatedAt')]), W.patch(`games/${T}/private/contacts`, { list: ['', '010 1111 2222'] })], a.token), true);
 check('다른 회원은 연락처를 지우지 못한다', await del(`games/${T}/private/contacts`, c.token), false);
 check('관리자는 게임과 연락처를 지운다', await commit([W.del(`games/${T}/private/contacts`), W.del(`games/${T}`)], boss.token), true);
+
+console.log('— 수정 시각, 분류, 관리자 수정');
+check('수정 시각 없이 고치지 못한다', await patch(g, { title: 'NoTime' }, a.token), false);
+check('관리자는 남의 게임을 고친다', await edit(g, { title: '관리자 수정' }, boss.token), true);
+check('분류를 골라 등록한다', await create(`games/${gid('cat')}`, game(a, { category: '게임잼' }), a.token), true);
+check('없는 분류는 막는다', await create(`games/${gid('cx')}`, game(a, { category: '광고' }), a.token), false);
+check('좋아요 수를 미리 채워 등록하지 못한다', await create(`games/${gid('lk')}`, game(a, { likeCount: 50 }), a.token), false);
+check('숨긴 상태로 등록하지 못한다', await create(`games/${gid('hd')}`, game(a, { hidden: true }), a.token), false);
+check('수정하면서 좋아요 수를 바꾸지 못한다', await edit(g, { title: 'x', likeCount: 99 }, a.token), false);
+
+console.log('— 좋아요');
+const H = `games/${gid('h')}`, Hid = gid('h');
+await create(H, game(a), a.token);
+check('회원은 좋아요를 누른다', await like(H, c), true);
+same('좋아요 수 1', num(await doc(H), 'likeCount'), 1);
+check('좋아요를 두 번 누르지 못한다', await like(H, c), false);
+check('좋아요 수를 2씩 올리지 못한다', await like(H, e, 2), false);
+check('좋아요 기록 없이 수만 올리지 못한다', await patch(H, {}, e.token, [inc('likeCount', 1)]), false);
+check('수를 올리지 않고 좋아요 기록만 만들지 못한다', await create(`${H}/likes/${e.uid}`, {}, e.token, [at('at')]), false);
+check('남의 이름으로 좋아요를 누르지 못한다', await like(H, e, 1, c.token), false);
+check('자기 게임에는 좋아요를 누르지 못한다', await like(H, a), false);
+check('미인증 회원은 좋아요를 누르지 못한다', await like(H, b), false);
+check('좋아요를 취소한다', await unlike(H, c), true);
+same('좋아요 수 0', num(await doc(H), 'likeCount'), 0);
+await like(H, e);
+check('남의 좋아요를 취소하지 못한다', await unlike(H, e, c.token), false);
+
+console.log('— 피드백 수와 제작자 답글');
+check('피드백을 남기면 수가 1 오른다', await addC(H, 'q1', com(c), c.token), true);
+same('피드백 수 1', num(await doc(H), 'commentCount'), 1);
+check('피드백 없이 수만 올리지 못한다', await patch(H, { lastComment: 'none1' }, c.token, [inc('commentCount', 1)]), false);
+check('이미 있는 피드백으로 수를 또 올리지 못한다', await patch(H, { lastComment: 'q1' }, c.token, [inc('commentCount', 1)]), false);
+check('수를 올리지 않고 피드백만 남기지 못한다', await create(`${H}/comments/q2`, com(c), c.token), false);
+check('제작자는 답글을 단다', await patch(`${H}/comments/q1`, { reply: '고마워요! 다음 버전에 고칠게요.' }, a.token, [at('replyAt')]), true);
+check('제작자가 아니면 답글을 달지 못한다', await patch(`${H}/comments/q1`, { reply: '가짜 답글' }, c.token, [at('replyAt')]), false);
+check('답글을 달면서 피드백을 고치지 못한다', await patch(`${H}/comments/q1`, { reply: 'x', text: '조작' }, a.token, [at('replyAt')]), false);
+check('1000자가 넘는 답글을 막는다', await patch(`${H}/comments/q1`, { reply: 'x'.repeat(1001) }, a.token, [at('replyAt')]), false);
+check('제작자는 답글을 지운다', await patch(`${H}/comments/q1`, { reply: '' }, a.token, [at('replyAt')]), true);
+
+console.log('— 신고');
+const rep = (u, kind, cid = '', o = {}) => create(`reports/${o.rid ?? `${u.uid}_${Hid}_${kind === 'game' ? 'game' : cid}`}`,
+  { kind, gameId: Hid, commentId: cid, reason: 'spam', detail: '광고 링크가 있어요', reporterId: u.uid, reporterName: u.name, ...o.data }, u.token);
+check('회원은 게임을 신고한다', await rep(c, 'game'), true);
+check('같은 게임 신고를 덮어쓰지 못한다', await commit([{ update: { name: `${DOCS}/reports/${c.uid}_${Hid}_game`, fields: fields({ kind: 'game', gameId: Hid, commentId: '', reason: 'etc', detail: '', reporterId: c.uid, reporterName: c.name }) }, updateTransforms: [at('createdAt')] }], c.token), false);
+check('회원은 피드백을 신고한다', await rep(e, 'comment', 'q1'), true);
+check('없는 피드백은 신고하지 못한다', await rep(e, 'comment', 'nothere'), false);
+check('정해지지 않은 사유는 막는다', await rep(e, 'game', '', { data: { reason: 'hate-you' } }), false);
+check('남의 이름으로 신고하지 못한다', await rep(e, 'game', '', { data: { reporterId: c.uid } }), false);
+check('문서 이름을 바꿔 여러 번 신고하지 못한다', await rep(c, 'game', '', { rid: `${c.uid}_${Hid}_game2` }), false);
+check('미인증 회원은 신고하지 못한다', await rep(b, 'game'), false);
+check('회원은 신고를 보지 못한다', await read(`reports/${c.uid}_${Hid}_game`, c.token), false);
+check('관리자는 신고를 본다', await read(`reports/${c.uid}_${Hid}_game`, boss.token), true);
+check('관리자는 신고를 처리(삭제)한다', await del(`reports/${c.uid}_${Hid}_game`, boss.token), true);
+
+console.log('— 숨기기와 추천');
+check('등록자는 자기 게임을 추천하지 못한다', await patch(H, { featured: true }, a.token), false);
+check('관리자는 게임을 추천한다', await patch(H, { featured: true }, boss.token), true);
+check('관리자는 게임을 숨긴다', await patch(H, { hidden: true }, boss.token), true);
+check('등록자는 숨김을 풀지 못한다', await patch(H, { hidden: false }, a.token), false);
+check('숨긴 게임은 비로그인이 보지 못한다', await read(H), false);
+check('숨긴 게임은 다른 회원이 보지 못한다', await read(H, c.token), false);
+check('숨긴 게임은 등록자가 본다', await read(H, a.token), true);
+check('숨긴 게임은 관리자가 본다', await read(H, boss.token), true);
+check('목록은 숨기지 않은 게임만 읽는다', await query(['hidden', false]), true);
+check('거르지 않은 목록은 비로그인이 읽지 못한다', await query(null), false);
+check('관리자는 모든 게임 목록을 읽는다', await query(null, boss.token), true);
+check('등록자는 자기 게임 목록을 읽는다', await query(['ownerId', a.uid], a.token), true);
+check('관리자는 숨김을 푼다', await patch(H, { hidden: false }, boss.token), true);
+
+console.log('— 게임을 지운 뒤 정리');
+check('관리자는 게임을 지운다', await del(H, boss.token), true);
+check('남은 피드백은 지울 수 있다', await del(`${H}/comments/q1`, e.token), true);
+check('남은 좋아요는 지울 수 있다', await del(`${H}/likes/${e.uid}`, c.token), true);
 
 console.log('— 프로필');
 const d = await person('newbie', true);
@@ -179,14 +263,14 @@ check('보상 기록 없이 경험치만 올리지 못한다', await patch(`user
 check('프로필을 안 고치고 보상 기록만 만들지 못한다', await create(`users/${c.uid}/rewards/c_${G1}`, { kind: 'feedback', game: G1, comment: 'z', xp: 20, coins: 10 }, c.token, [at('at')]), false);
 check('짧은 피드백은 보상을 받지 못한다', await postFeedback(c, G1, 'short', { comment: { text: '좋아요' } }), false);
 check('자기 게임 피드백은 보상을 받지 못한다', await postFeedback(a, G1, 'self'), false);
-check('남의 피드백으로 보상을 받지 못한다', await create(`games/${G1}/comments/byA`, com(a), a.token) && await postFeedback(c, G1, 'byA', { noComment: true }), false);
+check('남의 피드백으로 보상을 받지 못한다', await addC(`games/${G1}`, 'byA', com(a), a.token) && await postFeedback(c, G1, 'byA', { noComment: true }), false);
 check('피드백 보상을 부풀리지 못한다', await postFeedback(c, G1, 'big', { reward: { coins: 500 }, coins: 500 }), false);
 check('피드백 보상의 이름을 바꿔 여러 번 받지 못한다', await postFeedback(c, G1, 'alias', { rid: `c_${G1}_2` }), false);
 check('다른 사람 게임에 피드백을 남기면 보상을 받는다', await postFeedback(c, G1, 'good'), true);
 let pc = await profile(c);
 same('피드백 보상 뒤 경험치 20, 코인 60', [num(pc, 'xp'), num(pc, 'coins')], [20, 60]);
 check('같은 게임에서 피드백 보상을 두 번 받지 못한다', await postFeedback(c, G1, 'again'), false);
-check('보상 없이 피드백은 또 남긴다', await create(`games/${G1}/comments/again`, com(c), c.token), true);
+check('보상 없이 피드백은 또 남긴다', await addC(`games/${G1}`, 'again', com(c), c.token), true);
 check('다른 게임에서는 피드백 보상을 또 받는다', await postFeedback(c, G2, 'g2'), true);
 check('보상 기록은 본인만 본다', await read(`users/${c.uid}/rewards/c_${G1}`, a.token), false);
 check('본인은 보상 기록을 본다', await read(`users/${c.uid}/rewards/c_${G1}`, c.token), true);

@@ -4,6 +4,7 @@ import { ITEMS, SLOTS, HAIRS, levelOf, xpFor } from '../docs/js/items.js';
 import { ART, BODY, HAIR, BACKGROUNDS, avatar } from '../docs/js/art.js';
 import { RULES, synced } from '../tools/sync-rules.mjs';
 import { stamped } from '../tools/stamp.mjs';
+import { CATEGORIES, REASONS } from '../docs/js/config.js';
 
 let bad = 0;
 const check = (label, ok) => { if (!ok) bad++; console.log(ok ? 'PASS' : 'FAIL', label); };
@@ -11,6 +12,11 @@ const check = (label, ok) => { if (!ok) bad++; console.log(ok ? 'PASS' : 'FAIL',
 const rules = readFileSync(RULES, 'utf8').replace(/\r\n/g, '\n');
 check('firestore.rules의 가격과 보상이 items.js와 같다', rules === synced(rules));
 check('CSS와 JS 주소의 버전이 최신이다 (node tools/stamp.mjs)', Object.values(stamped().files).every(([a, b]) => a.replace(/\r\n/g, '\n') === b));
+const listIn = name => JSON.parse(rules.match(new RegExp(`${name}[^\\[]*(\\[[^\\]]*\\])`))[1].replace(/'/g, '"'));
+check('분류가 config.js와 firestore.rules에서 같다', JSON.stringify(listIn('function categories\\(\\)')) === JSON.stringify(['', ...CATEGORIES]));
+check('신고 사유가 config.js와 firestore.rules에서 같다', JSON.stringify(listIn('r\\(\\)\\.reason in')) === JSON.stringify(Object.keys(REASONS)));
+const html = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
+check('신고 창의 사유가 config.js와 같다', Object.entries(REASONS).every(([k, v]) => html.includes(`<option value="${k}">${v}</option>`)));
 check('아이템 ID가 겹치지 않는다', new Set(ITEMS.map(i => i.id)).size === ITEMS.length);
 check('모든 아이템이 정해진 자리에 들어간다', ITEMS.every(i => SLOTS.some(s => s.id === i.slot)));
 check('모든 아이템에 그림이 있다', ITEMS.every(i => i.slot === 'bg' ? BACKGROUNDS[i.id] : ART[i.id]));

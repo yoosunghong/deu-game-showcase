@@ -46,8 +46,13 @@ service cloud.firestore {
         && (l.size() < 10 || imageId(l[9]));
     }
     function picture(v, max) { return v is string && v.size() <= max && v.matches('data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+'); }
+    // 분류. docs/js/config.js의 CATEGORIES와 같아야 합니다(빈 값은 분류 없음).
+    function categories() { return ['', '졸업작품', '캡스톤디자인', '수업 과제', '게임잼', '공모전', '개인 프로젝트']; }
     function validGame(d) {
-      return d.keys().hasOnly(['title', 'team', 'summary', 'description', 'genre', 'platform', 'year', 'links', 'images', 'coverId', 'cover', 'members', 'ownerId', 'ownerName', 'createdAt'])
+      return d.keys().hasOnly(['title', 'team', 'summary', 'description', 'genre', 'platform', 'year', 'category', 'links', 'images', 'coverId', 'cover', 'members',
+          'likeCount', 'commentCount', 'lastComment', 'hidden', 'featured', 'ownerId', 'ownerName', 'createdAt', 'updatedAt'])
+        && d.get('category', '') in categories()
+        && d.likeCount is int && d.commentCount is int && d.hidden is bool && d.featured is bool && d.get('lastComment', '') is string
         && crewList(d.get('members', [])) && linkList(d.get('links', [])) && imageList(d.get('images', []))
         && (d.get('coverId', '') == '' || d.get('coverId', '') in d.get('images', []))
         && (d.get('cover', '') == '' || picture(d.get('cover', ''), 80000))
@@ -100,50 +105,117 @@ service cloud.firestore {
     // </items>
 
     match /games/{gameId} {
-      allow read: if true;
-      allow create: if member() && validGame(request.resource.data)
-        && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.ownerName == request.auth.token.name
-        && request.resource.data.createdAt == request.time;
-      allow update: if member() && resource.data.ownerId == request.auth.uid && validGame(request.resource.data)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'ownerName', 'createdAt']);
-      allow delete: if request.auth != null && (resource.data.ownerId == request.auth.uid || isAdmin());
+      function gamePath() { return /databases/$(database)/documents/games/$(gameId); }
+      function game() { return get(gamePath()).data; }
+      function before() { return resource.data; }
+      function after() { return request.resource.data; }
+      function changed() { return after().diff(before()).affectedKeys(); }
+      // 내용 수정: 등록자나 관리자. 좋아요, 피드백 수, 숨김, 추천은 바꿀 수 없고 수정 시각이 기록됩니다.
+      function edited() {
+        return member() && (before().ownerId == request.auth.uid || isAdmin()) && validGame(after())
+          && !changed().hasAny(['ownerId', 'ownerName', 'createdAt', 'likeCount', 'commentCount', 'lastComment', 'hidden', 'featured'])
+          && after().updatedAt == request.time;
+      }
+      // 관리자: 숨기기와 첫 화면 추천
+      function moderated() { return isAdmin() && changed().hasOnly(['hidden', 'featured']) && after().hidden is bool && after().featured is bool; }
+      // 좋아요 수: 같은 쓰기에서 내 좋아요를 만들거나 지울 때만 1씩 바뀝니다.
+      function liked() {
+        let l = /databases/$(database)/documents/games/$(gameId)/likes/$(request.auth.uid);
+        return member() && changed().hasOnly(['likeCount'])
+          && ((after().likeCount == before().likeCount + 1 && existsAfter(l) && !exists(l))
+            || (after().likeCount == before().likeCount - 1 && exists(l) && !existsAfter(l)));
+      }
+      // 피드백 수: 같은 쓰기에서 lastComment에 적은 피드백을 만들거나 지울 때만 1씩 바뀝니다.
+      function counted() {
+        let c = /databases/$(database)/documents/games/$(gameId)/comments/$(after().lastComment);
+        return request.auth != null && changed().hasOnly(['commentCount', 'lastComment'])
+          && after().lastComment is string && after().lastComment.matches('[A-Za-z0-9]{1,40}')
+          && ((after().commentCount == before().commentCount + 1 && existsAfter(c) && !exists(c))
+            || (after().commentCount == before().commentCount - 1 && exists(c) && !existsAfter(c)));
+      }
+
+      // 숨긴 게임은 등록자와 관리자만 봅니다. 목록은 hidden == false로 걸러서 읽습니다.
+      allow read: if resource.data.hidden == false || (request.auth != null && (resource.data.ownerId == request.auth.uid || isAdmin()));
+      allow create: if member() && validGame(after())
+        && after().ownerId == request.auth.uid
+        && after().ownerName == request.auth.token.name
+        && after().createdAt == request.time && after().updatedAt == request.time
+        && after().likeCount == 0 && after().commentCount == 0 && after().hidden == false && after().featured == false
+        && !('lastComment' in after());
+      allow update: if edited() || moderated() || liked() || counted();
+      allow delete: if request.auth != null && (before().ownerId == request.auth.uid || isAdmin());
+
+      // 하위 문서는 게임이 지워진 뒤 누구나 정리할 수 있습니다(게임이 없으면 보이지 않으니까요).
+      function orphan() { return request.auth != null && !exists(gamePath()); }
 
       match /comments/{commentId} {
-        function game() { return get(/databases/$(database)/documents/games/$(gameId)).data; }
+        function cAfter() { return request.resource.data; }
         allow read: if true;
-        allow create: if member() && exists(/databases/$(database)/documents/games/$(gameId))
-          && request.resource.data.keys().hasOnly(['text', 'authorId', 'authorName', 'createdAt'])
-          && text(request.resource.data.text, 1, 1000)
-          && request.resource.data.authorId == request.auth.uid
-          && request.resource.data.authorName == request.auth.token.name
-          && request.resource.data.createdAt == request.time;
-        allow delete: if request.auth != null && (resource.data.authorId == request.auth.uid || game().ownerId == request.auth.uid || isAdmin());
+        allow create: if member() && exists(gamePath())
+          && cAfter().keys().hasOnly(['text', 'authorId', 'authorName', 'createdAt'])
+          && text(cAfter().text, 1, 1000)
+          && cAfter().authorId == request.auth.uid
+          && cAfter().authorName == request.auth.token.name
+          && cAfter().createdAt == request.time
+          && getAfter(gamePath()).data.lastComment == commentId
+          && getAfter(gamePath()).data.commentCount == game().commentCount + 1;
+        // 제작자 답글: 게임 등록자가 피드백마다 하나 달고, 고치거나 지웁니다(빈 글).
+        allow update: if member() && game().ownerId == request.auth.uid
+          && cAfter().diff(resource.data).affectedKeys().hasOnly(['reply', 'replyAt'])
+          && text(cAfter().reply, 0, 1000) && cAfter().replyAt == request.time;
+        allow delete: if orphan() || (request.auth != null
+          && (resource.data.authorId == request.auth.uid || game().ownerId == request.auth.uid || isAdmin())
+          && getAfter(gamePath()).data.lastComment == commentId
+          && getAfter(gamePath()).data.commentCount == game().commentCount - 1);
+      }
+
+      // 좋아요: 회원마다 한 번. 내 게임에는 누르지 못합니다.
+      match /likes/{uid} {
+        allow read: if true;
+        allow create: if member() && request.auth.uid == uid && game().ownerId != uid
+          && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time
+          && getAfter(gamePath()).data.likeCount == game().likeCount + 1;
+        allow delete: if orphan() || (request.auth != null && request.auth.uid == uid
+          && getAfter(gamePath()).data.likeCount == game().likeCount - 1);
       }
 
       // 이미지 원본(한 장에 약 500KB까지). 게임 문서의 images 목록에 있는 ID만 저장할 수 있어서 게임당 10장을 넘지 않습니다.
       match /images/{imageId} {
-        function gamePath() { return /databases/$(database)/documents/games/$(gameId); }
         allow read: if true;
         allow create, update: if member()
-          && getAfter(gamePath()).data.ownerId == request.auth.uid
+          && (getAfter(gamePath()).data.ownerId == request.auth.uid || isAdmin())
           && imageId in getAfter(gamePath()).data.get('images', [])
           && request.resource.data.keys().hasOnly(['data']) && picture(request.resource.data.data, 700000);
-        allow delete: if request.auth != null
-          && ((exists(gamePath()) && get(gamePath()).data.ownerId == request.auth.uid) || isAdmin());
+        allow delete: if orphan() || (request.auth != null && (game().ownerId == request.auth.uid || isAdmin()));
       }
 
       // 팀원 연락처: 학교 메일 인증 회원만 볼 수 있습니다. 팀원 목록과 순서, 개수가 같아야 합니다.
       match /private/{docId} {
-        function gamePath() { return /databases/$(database)/documents/games/$(gameId); }
         allow read: if member();
         allow create, update: if member() && docId == 'contacts'
-          && getAfter(gamePath()).data.ownerId == request.auth.uid
+          && (getAfter(gamePath()).data.ownerId == request.auth.uid || isAdmin())
           && request.resource.data.keys().hasOnly(['list']) && contactList(request.resource.data.list)
           && request.resource.data.list.size() == getAfter(gamePath()).data.get('members', []).size();
-        allow delete: if request.auth != null
-          && ((exists(gamePath()) && get(gamePath()).data.ownerId == request.auth.uid) || isAdmin());
+        allow delete: if orphan() || (request.auth != null && (game().ownerId == request.auth.uid || isAdmin()));
       }
+    }
+
+    // 신고: 회원이 게임이나 피드백마다 한 번. 관리자만 읽고 처리(삭제)합니다.
+    match /reports/{rid} {
+      function r() { return request.resource.data; }
+      allow read, delete: if isAdmin();
+      allow create: if member()
+        && r().keys().hasOnly(['kind', 'gameId', 'commentId', 'reason', 'detail', 'reporterId', 'reporterName', 'createdAt'])
+        && r().keys().hasAll(['kind', 'gameId', 'commentId', 'reason', 'detail', 'reporterId', 'reporterName', 'createdAt'])
+        && r().gameId is string && r().gameId.matches('[A-Za-z0-9]{1,40}')
+        && r().commentId is string && r().commentId.matches('[A-Za-z0-9]{0,40}')
+        && ((r().kind == 'game' && r().commentId == '') || (r().kind == 'comment' && r().commentId != ''))
+        && rid == request.auth.uid + '_' + r().gameId + '_' + (r().kind == 'game' ? 'game' : r().commentId)
+        && r().reason in ['inappropriate', 'spam', 'copyright', 'privacy', 'etc'] && text(r().detail, 0, 300)
+        && r().reporterId == request.auth.uid && r().reporterName == request.auth.token.name
+        && r().createdAt == request.time
+        && exists(/databases/$(database)/documents/games/$(r().gameId))
+        && (r().kind == 'game' || exists(/databases/$(database)/documents/games/$(r().gameId)/comments/$(r().commentId)));
     }
 
     // 회원 프로필: 레벨(경험치), 코인, 산 아이템, 아바타. 누구나 볼 수 있고 이메일은 들어가지 않습니다.

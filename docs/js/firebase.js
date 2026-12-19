@@ -1,6 +1,6 @@
 // Firebase 로그인(Auth)과 데이터베이스(Firestore)를 사용합니다.
-import { FIREBASE, isSchool } from './config.js?v=ed21ec9875';
-import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=ed21ec9875';
+import { FIREBASE, isSchool } from './config.js?v=ef14f9e653';
+import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=ef14f9e653';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import * as A from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import * as F from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
@@ -42,6 +42,8 @@ const readGame = d => {
   const g = read(d);
   if (!g.links) g.links = [g.buildUrl && { kind: 'build', url: g.buildUrl }, g.youtubeId && { kind: 'video', url: `https://youtu.be/${g.youtubeId}` }].filter(Boolean);
   delete g.buildUrl; delete g.youtubeId;
+  g.likeCount ||= 0; g.commentCount ||= 0; g.hidden = !!g.hidden; g.featured = !!g.featured; g.category ||= '';
+  g.updatedAt = millis(g.updatedAt) ?? g.createdAt;
   return g;
 };
 const toProfile = d => ({ xp: d.xp, coins: d.coins, owned: [...d.owned], look: { ...DEFAULT_LOOK, ...d.look }, gameAt: millis(d.gameAt) });
@@ -116,7 +118,11 @@ export const deleteAccount = wrap(async password => {
   await A.deleteUser(u);
 });
 
-export const listGames = wrap(async () => (await F.getDocs(F.query(games, F.orderBy('createdAt', 'desc')))).docs.map(readGame));
+const byNew = list => list.sort((a, b) => b.createdAt - a.createdAt);
+// 숨긴 게임은 빼고 읽습니다. 정렬은 화면에서 합니다.
+export const listGames = wrap(async () => byNew((await F.getDocs(F.query(games, F.where('hidden', '==', false)))).docs.map(readGame)));
+export const listMyGames = wrap(async uid => byNew((await F.getDocs(F.query(games, F.where('ownerId', '==', uid)))).docs.map(readGame)));
+export const listHiddenGames = wrap(async () => byNew((await F.getDocs(F.query(games, F.where('hidden', '==', true)))).docs.map(readGame)));
 export const getGame = wrap(async gid => { const d = await F.getDoc(F.doc(games, gid)); return d.exists() ? readGame(d) : null; });
 // 팀원 연락처는 학교 메일 인증 회원만 볼 수 있도록 games/{id}/private/contacts에 따로 둡니다.
 const contactsRef = gid => F.doc(db, 'games', gid, 'private', 'contacts');
@@ -143,11 +149,12 @@ export const saveGame = wrap(async (gid, data, contacts = [], pics = { add: [], 
   let reward = null;
   if (gid) {
     const b = F.writeBatch(db);
-    b.update(ref, { ...data, youtubeId: F.deleteField(), buildUrl: F.deleteField() }); putContacts(b);
+    b.update(ref, { ...data, updatedAt: F.serverTimestamp(), youtubeId: F.deleteField(), buildUrl: F.deleteField() }); putContacts(b);
     await b.commit();
   } else {
     const u = auth.currentUser;
-    const game = { ...data, ownerId: u.uid, ownerName: u.displayName, createdAt: F.serverTimestamp() };
+    const game = { ...data, likeCount: 0, commentCount: 0, hidden: false, featured: false,
+      ownerId: u.uid, ownerName: u.displayName, createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp() };
     reward = await save(withReward => {
       const b = F.writeBatch(db);
       b.set(ref, game); putContacts(b);
@@ -161,16 +168,17 @@ export const saveGame = wrap(async (gid, data, contacts = [], pics = { add: [], 
   for (const id of pics.remove) await F.deleteDoc(F.doc(imagesOf(ref.id), id)).catch(() => {});
   return { id: ref.id, reward };
 });
+// 게임을 먼저 지우고 하위 문서를 정리합니다. 게임이 없으면 하위 문서는 보이지 않고, 규칙도 정리를 허락합니다.
 export const deleteGame = wrap(async gid => {
-  // 하위 문서는 자동으로 지워지지 않아서 먼저 지웁니다.
-  const [{ docs }, pics] = await Promise.all([F.getDocs(comments(gid)), F.getDocs(imagesOf(gid))]);
-  const refs = [contactsRef(gid), ...pics.docs.map(d => d.ref), ...docs.map(d => d.ref)];
-  for (let i = 0; i < refs.length; i += 20) { // 이미지가 커서 한 번에 조금씩 지웁니다.
-    const batch = F.writeBatch(db);
-    refs.slice(i, i + 20).forEach(r => batch.delete(r));
-    await batch.commit();
-  }
+  const sub = name => F.getDocs(F.collection(db, 'games', gid, name)).then(r => r.docs.map(d => d.ref), () => []);
+  const [c, i, l] = await Promise.all([sub('comments'), sub('images'), sub('likes')]);
   await F.deleteDoc(F.doc(games, gid));
+  const refs = [contactsRef(gid), ...i, ...l, ...c];
+  for (let n = 0; n < refs.length; n += 20) {
+    const batch = F.writeBatch(db);
+    refs.slice(n, n + 20).forEach(r => batch.delete(r));
+    await batch.commit().catch(console.warn);
+  }
 });
 export const listComments = wrap(async gid => (await F.getDocs(F.query(comments(gid), F.orderBy('createdAt', 'desc')))).docs.map(read));
 // 받은 보상을 돌려줍니다(없으면 null).
@@ -182,11 +190,45 @@ export const addComment = wrap(async (game, text) => {
   return save(withReward => {
     const b = F.writeBatch(db);
     b.set(ref, comment);
+    b.update(F.doc(games, game.id), { commentCount: F.increment(1), lastComment: ref.id });
     if (withReward) grant(b, 'feedback', rid, game.id, ref.id);
     return b.commit();
   }, 'feedback', eligible);
 });
-export const deleteComment = wrap((gid, cid) => F.deleteDoc(F.doc(comments(gid), cid)));
+export const deleteComment = wrap(async (gid, cid) => {
+  const b = F.writeBatch(db);
+  b.delete(F.doc(comments(gid), cid));
+  b.update(F.doc(games, gid), { commentCount: F.increment(-1), lastComment: cid });
+  await b.commit();
+});
+// 제작자 답글. 빈 글이면 답글을 지웁니다.
+export const setReply = wrap((gid, cid, reply) => F.updateDoc(F.doc(comments(gid), cid), { reply, replyAt: F.serverTimestamp() }));
+
+// 좋아요: games/{id}/likes/{uid}와 게임의 likeCount를 함께 바꿉니다.
+const likeRef = gid => F.doc(db, 'games', gid, 'likes', auth.currentUser.uid);
+export const hasLiked = async gid => !!auth.currentUser && F.getDoc(likeRef(gid)).then(d => d.exists(), () => false);
+export const setLike = wrap(async (gid, on) => {
+  const b = F.writeBatch(db);
+  if (on) b.set(likeRef(gid), { at: F.serverTimestamp() }); else b.delete(likeRef(gid));
+  b.update(F.doc(games, gid), { likeCount: F.increment(on ? 1 : -1) });
+  await b.commit();
+});
+
+// 신고: 회원마다 게임이나 피드백 하나에 한 번. 관리자만 봅니다.
+export const report = async (gameId, commentId, reason, detail) => {
+  const u = auth.currentUser, kind = commentId ? 'comment' : 'game';
+  try {
+    await F.setDoc(F.doc(db, 'reports', `${u.uid}_${gameId}_${commentId || 'game'}`),
+      { kind, gameId, commentId: commentId || '', reason, detail, reporterId: u.uid, reporterName: u.displayName, createdAt: F.serverTimestamp() });
+  } catch (e) {
+    console.error(e);
+    throw new Error(e.code === 'permission-denied' ? '이미 신고했습니다. 관리자가 확인할 때까지 기다려 주세요.' : MESSAGES[e.code] || '신고하지 못했습니다. 잠시 후 다시 해 주세요.');
+  }
+};
+export const listReports = wrap(async () => (await F.getDocs(F.query(F.collection(db, 'reports'), F.orderBy('createdAt', 'desc')))).docs.map(read));
+export const resolveReport = wrap(id => F.deleteDoc(F.doc(db, 'reports', id)));
+// 관리자: 숨기기와 첫 화면 추천
+export const moderate = wrap((gid, change) => F.updateDoc(F.doc(games, gid), change));
 // 이 게임에서 피드백 보상을 이미 받았는지
 export const feedbackRewarded = async gid => !profile || F.getDoc(rewardRef(`c_${gid}`)).then(d => d.exists(), () => false);
 
