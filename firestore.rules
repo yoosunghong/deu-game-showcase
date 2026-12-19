@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.get('name', '').size() > 0 && request.auth.token.name.size() <= 20; }
+    function isAdmin() { return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+
+    // 게임은 학교 이메일(deu.ac.kr과 office.deu.ac.kr 같은 하위 주소)로만 등록할 수 있습니다.
+    // 바꿀 때는 docs/js/config.js의 SCHOOL_DOMAIN도 함께 바꾸세요.
+    function schoolEmail() { return request.auth.token.get('email', '').lower().matches('[^@]+@([a-z0-9-]+[.])*deu[.]ac[.]kr'); }
+    function canPost() { return signedIn() && request.auth.token.email_verified == true && schoolEmail(); }
+
+    function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function validGame(d) {
+      return d.keys().hasOnly(['title', 'team', 'summary', 'description', 'genre', 'platform', 'year', 'youtubeId', 'buildUrl', 'ownerId', 'ownerName', 'createdAt'])
+        && text(d.title, 1, 60) && text(d.team, 1, 60) && text(d.summary, 1, 120) && text(d.description, 0, 5000)
+        && text(d.genre, 1, 20) && text(d.platform, 1, 20)
+        && d.year is int && d.year >= 2000 && d.year <= 2100
+        && d.youtubeId is string && d.youtubeId.matches('([A-Za-z0-9_-]{11})?')
+        && text(d.buildUrl, 0, 500) && d.buildUrl.matches('(https://.+)?');
+    }
+
+    match /games/{gameId} {
+      allow read: if true;
+      allow create: if canPost() && validGame(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerName == request.auth.token.name
+        && request.resource.data.createdAt == request.time;
+      allow update: if canPost() && resource.data.ownerId == request.auth.uid && validGame(request.resource.data)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'ownerName', 'createdAt']);
+      allow delete: if request.auth != null && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      match /comments/{commentId} {
+        function game() { return get(/databases/$(database)/documents/games/$(gameId)).data; }
+        allow read: if true;
+        allow create: if signedIn() && exists(/databases/$(database)/documents/games/$(gameId))
+          && request.resource.data.keys().hasOnly(['text', 'authorId', 'authorName', 'createdAt'])
+          && text(request.resource.data.text, 1, 1000)
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName == request.auth.token.name
+          && request.resource.data.createdAt == request.time;
+        allow delete: if request.auth != null && (resource.data.authorId == request.auth.uid || game().ownerId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // 관리자 목록은 Firebase 콘솔에서만 추가할 수 있습니다.
+    match /admins/{uid} { allow get: if request.auth != null && request.auth.uid == uid; }
+  }
+}
