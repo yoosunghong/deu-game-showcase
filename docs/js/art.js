@@ -1,13 +1,13 @@
-// 그림: 게임 표지, 첫 화면 오락기, 아바타. 모두 흑백 픽셀 그림입니다.
+// 그림: 게임 표지, 첫 화면 오락기, 아바타. 모두 픽셀 그림입니다.
 import { SKINS, DEFAULT_LOOK } from './items.js';
 
 // 영상이 없는 게임의 표지: 제목으로 만든 좌우 대칭 픽셀 캐릭터
-const GRAYS = [['#111', '#fff'], ['#e6e6e6', '#111'], ['#4d4d4d', '#f2f2f2'], ['#bdbdbd', '#111'], ['#262626', '#a6a6a6'], ['#f5f5f5', '#4d4d4d']];
+const PAIRS = [['#1670c0', '#fff'], ['#d9f1ff', '#0d2b45'], ['#0d2b45', '#7cc4f5'], ['#7cc4f5', '#0d2b45'], ['#ffffff', '#1670c0'], ['#3fa9f5', '#e8f5ff']];
 export function cover(g) {
   if (/^[\w-]{11}$/.test(g.youtubeId)) return `<div class="cover"><img src="https://i.ytimg.com/vi/${g.youtubeId}/hqdefault.jpg" alt="" loading="lazy"></div>`;
   let h = 2166136261;
   for (const c of g.title) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0;
-  const [bg, fg] = GRAYS[h % GRAYS.length];
+  const [bg, fg] = PAIRS[h % PAIRS.length];
   const next = () => (h = Math.imul(h ^ (h >>> 13), 1597334677) + 12345 >>> 0) / 2 ** 32;
   let d = '';
   for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) {
@@ -19,24 +19,25 @@ export function cover(g) {
 
 // 첫 화면 그림: 오락기 세 대. 빛은 왼쪽 위에서 옵니다.
 const cabinet = (x, y, s, c, dark, screen) => `<g transform="translate(${x} ${y}) scale(${s})">
-<path d="M150 400h150l-60-44H150z" fill="#000" opacity=".45"/>
+<path d="M150 400h150l-60-44H150z" fill="#1d6fb8" opacity=".25"/>
 <path d="M150 22l38 16v84l-18 48 34 34v196h-54z" fill="${dark}"/>
 <path d="M0 34Q0 10 24 10H150V400H0z" fill="${c}"/>
 <path d="M0 34Q0 10 24 10H150v8H26Q8 18 8 36V400H0z" fill="#fff" opacity=".35"/>
-<rect x="14" y="26" width="124" height="34" rx="4" fill="#fafafa"/><path d="M28 38h96v10H28z" fill="${dark}"/>
-<path d="M12 72h128v112H12z" fill="#111"/><rect x="22" y="82" width="108" height="92" rx="8" fill="${screen[0]}"/>${screen[1]}
+<rect x="14" y="26" width="124" height="34" rx="4" fill="#fff6c9"/><path d="M28 38h96v10H28z" fill="${dark}"/>
+<path d="M12 72h128v112H12z" fill="#0d2b45"/><rect x="22" y="82" width="108" height="92" rx="8" fill="${screen[0]}"/>${screen[1]}
 <path d="M30 90h36l-26 60h-10z" fill="#fff" opacity=".12"/>
-<path d="M0 196h150l16 36H-14z" fill="#333"/><path d="M-14 232h180v14H-14z" fill="#111"/>
-<path d="M30 218v-24" stroke="#bbb" stroke-width="5"/><circle cx="30" cy="188" r="10" fill="#e6e6e6"/><circle cx="27" cy="185" r="3" fill="#fff"/>
-<ellipse cx="84" cy="214" rx="9" ry="6" fill="#fff"/><ellipse cx="108" cy="208" rx="9" ry="6" fill="#aaa"/><ellipse cx="130" cy="216" rx="9" ry="6" fill="#666"/>
-<rect x="44" y="276" width="62" height="78" rx="4" fill="${dark}"/><path d="M58 292h8v18h-8zM84 292h8v18h-8z" fill="#fafafa"/><path d="M54 326h42v16H54z" fill="#111"/></g>`;
+<path d="M0 196h150l16 36H-14z" fill="#24496b"/><path d="M-14 232h180v14H-14z" fill="#0d2b45"/>
+<path d="M30 218v-24" stroke="#bbb" stroke-width="5"/><circle cx="30" cy="188" r="10" fill="#e04b3f"/><circle cx="27" cy="185" r="3" fill="#fff"/>
+<ellipse cx="84" cy="214" rx="9" ry="6" fill="#f7c948"/><ellipse cx="108" cy="208" rx="9" ry="6" fill="#4db2f7"/><ellipse cx="130" cy="216" rx="9" ry="6" fill="#f08fb0"/>
+<rect x="44" y="276" width="62" height="78" rx="4" fill="${dark}"/><path d="M58 292h8v18h-8zM84 292h8v18h-8z" fill="#f7c948"/><path d="M54 326h42v16H54z" fill="#0d2b45"/></g>`;
 const px = (x, y, s, fill, rows) => `<path fill="${fill}" d="${rows.flatMap((r, j) => [...r].map((c, i) => c === '#' ? `M${x + i * s} ${y + j * s}h${s}v${s}h-${s}z` : '')).join('')}"/>`;
 const bug = ['..#..#..', '.######.', '##.##.##', '########', '.#.##.#.', '#......#'];
+const cloud = (x, y, o = 1) => `<path fill="#fff" opacity="${o}" d="M${x + 24} ${y}h36v12h18v12h12v12H${x}V${y + 24}h12V${y + 12}h12z"/>`;
 const runner = ['.###.', '.#.##', '.###.', '####.', '.###.', '#...#'];
-export const arcade = `<svg viewBox="0 0 640 400" role="img" aria-label="나란히 놓인 오락기 세 대"><path d="M-3000 340h6640v60H-3000z" fill="#262626"/>
-${cabinet(14, 78, .82, '#cfcfcf', '#8c8c8c', ['#1a1a1a', px(40, 124, 5, '#fff', runner) + '<path d="M22 154h44v20H22zM86 138h44v36H86z" fill="#8c8c8c"/><circle cx="106" cy="104" r="8" fill="#fff"/>'])}
-${cabinet(212, 2, 1, '#f5f5f5', '#a6a6a6', ['#111', px(30, 92, 4, '#fff', bug) + px(84, 92, 4, '#bdbdbd', bug) + px(58, 126, 4, '#8c8c8c', bug) + '<path d="M70 162h12v-5h-4v-4h-4v4h-4z" fill="#fff"/>'])}
-${cabinet(446, 78, .82, '#a6a6a6', '#666', ['#e6e6e6', '<path d="M34 138h28v28H34zM62 152h42v14H62z" fill="#111"/><path d="M90 124h28v28H90z" fill="#666"/><path d="M62 94h14v42H62z" fill="#333"/>'])}</svg>`;
+export const arcade = `<svg viewBox="0 0 640 400" role="img" aria-label="나란히 놓인 오락기 세 대"><path d="M-3000 340h6640v60H-3000z" fill="#7cc4f5"/>${cloud(40, 40)}${cloud(500, 14)}${cloud(380, 120, .7)}
+${cabinet(14, 78, .82, '#ffffff', '#9fcbea', ['#3fa9f5', px(40, 124, 5, '#fff', runner) + '<path d="M22 154h44v20H22zM86 138h44v36H86z" fill="#3fa35a"/><circle cx="106" cy="104" r="8" fill="#f7c948"/>'])}
+${cabinet(212, 2, 1, '#1670c0', '#0f4f8a', ['#0d2b45', px(30, 92, 4, '#f7c948', bug) + px(84, 92, 4, '#7cc4f5', bug) + px(58, 126, 4, '#f08fb0', bug) + '<path d="M70 162h12v-5h-4v-4h-4v4h-4z" fill="#fff"/>'])}
+${cabinet(446, 78, .82, '#7cc4f5', '#3f93cf', ['#fff6c9', '<path d="M34 138h28v28H34zM62 152h42v14H62z" fill="#e04b3f"/><path d="M90 124h28v28H90z" fill="#1670c0"/><path d="M62 94h14v42H62z" fill="#3fa35a"/>'])}</svg>`;
 
 // 아바타: 16×16 칸. 글자마다 기본 색이 있고 '.'은 비워 둡니다. S는 피부색입니다.
 // 아이템마다 TINT에서 글자의 색을 바꿔 칠합니다. 사이트는 흑백이지만 아바타는 컬러입니다.
