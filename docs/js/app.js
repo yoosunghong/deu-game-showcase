@@ -1,6 +1,6 @@
-import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, CATEGORIES, REASONS } from './config.js?v=ef14f9e653';
-import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=ef14f9e653';
-import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=ef14f9e653';
+import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, CATEGORIES, REASONS } from './config.js?v=556914e5a6';
+import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=556914e5a6';
+import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=556914e5a6';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -8,12 +8,15 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const date = ms => new Date(ms).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
 const https = url => { try { const u = new URL(url); return u.protocol === 'https:' ? u : null; } catch { return null; } };
 // 받침이 있으면 '을', 없으면 '를'
+// 받침이 없거나 ㄹ이면 '로', 그 밖의 받침이면 '으로'
+const ro = word => { const c = word.charCodeAt(word.length - 1) - 0xac00; return c >= 0 && c < 11172 ? (c % 28 && c % 28 !== 8 ? '으로' : '로') : '(으)로'; };
 const eul = word => { const c = word.charCodeAt(word.length - 1) - 0xac00; return c >= 0 && c < 11172 ? (c % 28 ? '을' : '를') : '을(를)'; };
 
-$('#logo').textContent = $('#foot').textContent = document.title = SITE.name;
+$('#logo').textContent = $('#foot').textContent = SITE.name;
+document.title = SITE.tab;
 
 let api, user = null, turn = 0;
-const show = (title, html) => { document.title = title ? `${title} | ${SITE.name}` : SITE.name; main.innerHTML = html; };
+const show = (title, html) => { document.title = title ? `${title} | ${SITE.tab}` : SITE.tab; main.innerHTML = html; };
 const sheet = (title, body, small = true) => show(title, `<section class="band"><div class="sheet${small ? ' small' : ''}"><h1>${esc(title)}</h1>${body}</div></section>`);
 const go = path => { if (location.hash === '#' + path) route(); else location.hash = path; };
 const here = () => encodeURIComponent(location.hash.slice(1) || '/');
@@ -24,7 +27,7 @@ const isMember = () => !!(user?.member && user.profile);
 const lv = p => levelOf(p?.xp || 0);
 const badge = p => `<span class="lv num">Lv.${lv(p)}</span>`;
 const coins = n => `<span class="coins num"><i class="coin" aria-hidden="true"></i>${Number(n).toLocaleString('ko-KR')}<span class="sr"> 코인</span></span>`;
-const who = (name, p) => `<span class="who">${avatar(p?.look)}<b>${esc(name)}</b>${p ? badge(p) : ''}</span>`;
+const who = (name, p) => `<span class="who">${avatar(p?.look)}<b>${esc(p?.name || name)}</b>${p ? badge(p) : ''}</span>`;
 
 let toastTimer;
 function toast(text) {
@@ -419,7 +422,7 @@ function login(t, _, p) {
 }
 function join(t, _, p) {
   if (user) return arrive(p);
-  sheet('회원가입', `<form id="jf"><label>닉네임<small>댓글과 게임에 공개되며 나중에 바꿀 수 없습니다.</small><input id="j-name" name="name" required maxlength="20" autocomplete="nickname"></label>
+  sheet('회원가입', `<form id="jf"><label>닉네임<small>게임과 피드백에 공개됩니다. 나중에 내 아바타 화면에서 바꿀 수 있습니다.</small><input id="j-name" name="name" required maxlength="20" autocomplete="nickname"></label>
   <label>학교 이메일<small>@${esc(SCHOOL_DOMAIN)} 주소만 가입할 수 있습니다. 가입하면 인증 메일이 갑니다. 이메일은 공개되지 않습니다.</small><input id="j-email" name="email" type="email" required autocomplete="email" placeholder="학번@${esc(SCHOOL_DOMAIN)}"></label>${passInput('j-pw', 'new')}<p class="err" role="alert"></p><button class="btn main">가입하기</button></form>
   <p class="note">가입하면 닉네임과 이메일이 저장됩니다. <a href="#/privacy">개인정보 안내</a></p>`);
   onSubmit($('#jf'), d => {
@@ -453,7 +456,9 @@ async function me(t) {
   <div class="stack"><div class="row"><h2 class="grow">꾸미기</h2><a class="btn" href="#/shop">상점</a><button class="btn main" id="save" disabled>저장</button></div>
     <p id="msg" class="err" role="alert"></p><div id="dress" class="stack"></div></div>
   <div class="stack"><h2>내가 등록한 게임</h2>${mine.length ? `<ul class="grid">${mine.map(myCard).join('')}</ul>` : '<div class="empty">아직 등록한 게임이 없습니다.<a class="btn main" href="#/new">게임 등록하기</a></div>'}</div>
-  <div class="stack"><h2>계정</h2><div><button class="btn" id="out">로그아웃</button></div>
+  <div class="stack"><h2>계정</h2>
+  <form id="nf" class="row nick"><label class="grow">닉네임<small>게임과 피드백에 보이는 이름입니다. 20자까지.</small><input name="name" required maxlength="20" autocomplete="nickname" value="${esc(user.name)}"></label><button class="btn">닉네임 바꾸기</button><p class="err" role="alert"></p></form>
+  <div><button class="btn" id="out">로그아웃</button></div>
   <details><summary>회원 탈퇴</summary><form id="df" style="max-width:420px;margin-top:16px"><p>계정과 레벨, 코인, 아바타가 바로 삭제되며 되돌릴 수 없습니다. 등록한 게임과 피드백은 남으니, 지우고 싶다면 탈퇴 전에 먼저 삭제해 주세요.</p>${passInput('d-pw')}<p class="err" role="alert"></p><button class="btn bad">탈퇴하기</button></form></details></div>
   </div></section>`);
 
@@ -479,6 +484,12 @@ async function me(t) {
   });
   onClick('#save', async () => { await api.saveLook(look); toast('아바타를 저장했습니다.'); drawNav(); draw(); });
   onClick('#out', async () => { await api.logout(); go('/'); });
+  onSubmit($('#nf'), async d => {
+    if (!d.name) throw new Error('닉네임을 입력해 주세요.');
+    if (d.name === user.name) throw new Error('지금 닉네임과 같습니다.');
+    await api.rename(d.name);
+    toast(`닉네임을 ${d.name}${ro(d.name)} 바꿨습니다.`);
+  });
   onSubmit($('#df'), async d => { await api.deleteAccount(d.password); go('/'); });
   draw();
 }
@@ -575,6 +586,6 @@ async function route() {
 addEventListener('hashchange', () => { scrollTo(0, 0); main.focus({ preventScroll: true }); route(); });
 
 try {
-  api = await import('./firebase.js?v=ef14f9e653');
+  api = await import('./firebase.js?v=556914e5a6');
   api.onUser(u => { user = u; route(); });
 } catch (e) { console.error(e); show('오류', '<p class="band">서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); }

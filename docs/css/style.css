@@ -121,6 +121,7 @@ form{display:grid;gap:18px}
 .reports li{padding:16px 0;border-top:1px solid var(--line);display:grid;gap:8px}.reports header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .admin-list li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.admin-list .btn{margin-left:auto}
 #report{max-width:440px;width:calc(100% - 32px)}#report h2{margin:0 0 14px}
+.nick{align-items:flex-end;max-width:560px}.nick label{display:grid;gap:6px}.nick .err{flex-basis:100%;margin:0}.nick .err:empty{display:none}
 .link-rows{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .link-row{display:grid;grid-template-columns:9.5em minmax(0,1fr) auto;gap:8px;align-items:center}
 .pics{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.pics:empty{display:none}

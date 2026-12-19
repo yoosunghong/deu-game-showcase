@@ -12,7 +12,7 @@ async function person(name, verified, domain = 'office.deu.ac.kr') {
   const email = `${name}-${run}@${domain}`, password = 'test-pass-1234';
   const uid = (await post(id('accounts:signUp'), { email, password })).body.localId;
   await post(id(`projects/${P}/accounts:update`), { localId: uid, displayName: name, emailVerified: verified }, 'owner');
-  return { uid, name, token: (await post(id('accounts:signInWithPassword'), { email, password, returnSecureToken: true })).body.idToken };
+  return { uid, name, email, token: (await post(id('accounts:signInWithPassword'), { email, password, returnSecureToken: true })).body.idToken };
 }
 
 function val(v) {
@@ -296,6 +296,20 @@ check('아이템을 다른 자리에 입지 못한다', await wear(c, { face: 'h
 check('없는 피부색을 고르지 못한다', await wear(c, { skin: 9 }), false);
 check('꾸미기에 다른 항목을 넣지 못한다', await patch(`users/${c.uid}`, { look: { ...LOOK, crown: 'yes' } }, c.token), false);
 check('꾸미면서 코인을 바꾸지 못한다', await patch(`users/${c.uid}`, { look: LOOK }, c.token, [inc('coins', 100)]), false);
+
+console.log('— 닉네임 바꾸기');
+const nick = async (u, name) => { await post(id(`projects/${P}/accounts:update`), { localId: u.uid, displayName: name }, 'owner'); u.name = name; u.token = (await post(id('accounts:signInWithPassword'), { email: u.email, password: 'test-pass-1234', returnSecureToken: true })).body.idToken; };
+const RG = `games/${gid('rn')}`;
+await create(RG, game(a), a.token);
+check('닉네임을 바꾸기 전에는 프로필 이름을 바꾸지 못한다', await patch(`users/${a.uid}`, { name: 'newmaker' }, a.token), false);
+await nick(a, 'newmaker');
+check('새 닉네임으로 프로필 이름을 바꾼다', await patch(`users/${a.uid}`, { name: 'newmaker' }, a.token), true);
+check('토큰과 다른 이름으로는 바꾸지 못한다', await patch(`users/${a.uid}`, { name: 'boss' }, a.token), false);
+check('이름을 바꾸면서 코인을 늘리지 못한다', await patch(`users/${a.uid}`, { name: 'newmaker' }, a.token, [inc('coins', 100)]), false);
+check('내 게임의 등록자 이름을 새 닉네임으로 바꾼다', await patch(RG, { ownerName: 'newmaker' }, a.token), true);
+check('남의 게임 등록자 이름은 바꾸지 못한다', await patch(RG, { ownerName: 'other' }, c.token), false);
+check('등록자 이름을 다른 이름으로 바꾸지 못한다', await patch(RG, { ownerName: 'boss' }, a.token), false);
+await del(RG, a.token);
 
 console.log('— 정리');
 check('관리자는 게임을 지운다', await del(g, boss.token), true);

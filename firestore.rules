@@ -142,7 +142,9 @@ service cloud.firestore {
         && after().createdAt == request.time && after().updatedAt == request.time
         && after().likeCount == 0 && after().commentCount == 0 && after().hidden == false && after().featured == false
         && !('lastComment' in after());
-      allow update: if edited() || moderated() || liked() || counted();
+      // 닉네임을 바꾸면 내 게임의 등록자 이름도 새 닉네임으로 바꿉니다.
+      function renamed() { return signedIn() && before().ownerId == request.auth.uid && changed().hasOnly(['ownerName']) && after().ownerName == request.auth.token.name; }
+      allow update: if edited() || moderated() || liked() || counted() || renamed();
       allow delete: if request.auth != null && (before().ownerId == request.auth.uid || isAdmin());
 
       // 하위 문서는 게임이 지워진 뒤 누구나 정리할 수 있습니다(게임이 없으면 보이지 않으니까요).
@@ -259,6 +261,8 @@ service cloud.firestore {
       }
       // 꾸미기: 가진 아이템만 맞는 자리에 입습니다.
       function dressed() { return changed().hasOnly(['look']) && validLook(after().look, after().owned); }
+      // 닉네임 바꾸기: 로그인 정보(토큰)의 새 닉네임과 같아야 합니다.
+      function renamed() { return changed().hasOnly(['name']) && after().name == request.auth.token.name; }
 
       allow read: if true;
       allow create: if member() && request.auth.uid == uid
@@ -268,7 +272,7 @@ service cloud.firestore {
         && after().xp == 0 && after().coins == welcomeCoins() && after().owned == []
         && after().last == '' && after().gameAt == null && after().createdAt == request.time
         && validLook(after().look, []);
-      allow update: if member() && request.auth.uid == uid && (rewarded() || bought() || dressed());
+      allow update: if member() && request.auth.uid == uid && (rewarded() || bought() || dressed() || renamed());
       allow delete: if (request.auth != null && request.auth.uid == uid) || isAdmin();
 
       // 보상 기록: 활동 하나에 한 번만 생기고, 고치거나 지울 수 없습니다.

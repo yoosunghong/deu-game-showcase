@@ -1,6 +1,6 @@
 // Firebase 로그인(Auth)과 데이터베이스(Firestore)를 사용합니다.
-import { FIREBASE, isSchool } from './config.js?v=ef14f9e653';
-import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=ef14f9e653';
+import { FIREBASE, isSchool } from './config.js?v=556914e5a6';
+import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=556914e5a6';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import * as A from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import * as F from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
@@ -46,7 +46,7 @@ const readGame = d => {
   g.updatedAt = millis(g.updatedAt) ?? g.createdAt;
   return g;
 };
-const toProfile = d => ({ xp: d.xp, coins: d.coins, owned: [...d.owned], look: { ...DEFAULT_LOOK, ...d.look }, gameAt: millis(d.gameAt) });
+const toProfile = d => ({ name: d.name, xp: d.xp, coins: d.coins, owned: [...d.owned], look: { ...DEFAULT_LOOK, ...d.look }, gameAt: millis(d.gameAt) });
 
 let notify = () => {}, joining = false, profile = null;
 
@@ -105,6 +105,17 @@ export const signup = wrap(async (name, email, password) => {
     await user.getIdToken(true); // 닉네임이 들어간 새 토큰을 받아야 보안 규칙을 통과합니다.
     await A.sendEmailVerification(user).catch(console.error); // 실패해도 나중에 다시 보낼 수 있습니다.
   } finally { joining = false; if (auth.currentUser) await emit(); } // 실패했을 때는 화면을 다시 그리지 않아야 오류 메시지가 남습니다.
+});
+// 닉네임 바꾸기: 로그인 정보, 프로필, 내가 등록한 게임의 등록자 이름을 함께 바꿉니다.
+// 피드백에 적힌 이름은 화면이 프로필의 새 닉네임으로 보여 줍니다.
+export const rename = wrap(async name => {
+  const u = auth.currentUser;
+  await A.updateProfile(u, { displayName: name });
+  await u.getIdToken(true); // 새 닉네임이 들어간 토큰이어야 보안 규칙을 통과합니다.
+  if (profile) await F.updateDoc(userRef(u.uid), { name });
+  const mine = await F.getDocs(F.query(games, F.where('ownerId', '==', u.uid)));
+  for (const d of mine.docs) await F.updateDoc(d.ref, { ownerName: name }).catch(console.warn);
+  await emit();
 });
 export const login = wrap((email, password) => A.signInWithEmailAndPassword(auth, email, password));
 export const logout = wrap(() => A.signOut(auth));
