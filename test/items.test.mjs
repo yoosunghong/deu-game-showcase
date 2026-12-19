@@ -3,12 +3,14 @@ import { readFileSync } from 'node:fs';
 import { ITEMS, SLOTS, HAIRS, levelOf, xpFor } from '../docs/js/items.js';
 import { ART, BODY, HAIR, BACKGROUNDS, avatar } from '../docs/js/art.js';
 import { RULES, synced } from '../tools/sync-rules.mjs';
+import { stamped } from '../tools/stamp.mjs';
 
 let bad = 0;
 const check = (label, ok) => { if (!ok) bad++; console.log(ok ? 'PASS' : 'FAIL', label); };
 
 const rules = readFileSync(RULES, 'utf8').replace(/\r\n/g, '\n');
 check('firestore.rules의 가격과 보상이 items.js와 같다', rules === synced(rules));
+check('CSS와 JS 주소의 버전이 최신이다 (node tools/stamp.mjs)', Object.values(stamped().files).every(([a, b]) => a.replace(/\r\n/g, '\n') === b));
 check('아이템 ID가 겹치지 않는다', new Set(ITEMS.map(i => i.id)).size === ITEMS.length);
 check('모든 아이템이 정해진 자리에 들어간다', ITEMS.every(i => SLOTS.some(s => s.id === i.slot)));
 check('모든 아이템에 그림이 있다', ITEMS.every(i => i.slot === 'bg' ? BACKGROUNDS[i.id] : ART[i.id]));

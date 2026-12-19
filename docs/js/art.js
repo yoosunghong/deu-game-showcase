@@ -1,5 +1,5 @@
 // 그림: 게임 표지, 첫 화면 오락기, 아바타. 모두 픽셀 그림입니다.
-import { SKINS, DEFAULT_LOOK } from './items.js';
+import { SKINS, DEFAULT_LOOK } from './items.js?v=85f4ce881d';
 
 // 영상이 없는 게임의 표지: 제목으로 만든 좌우 대칭 픽셀 캐릭터
 const PAIRS = [['#1670c0', '#fff'], ['#d9f1ff', '#0d2b45'], ['#0d2b45', '#7cc4f5'], ['#7cc4f5', '#0d2b45'], ['#ffffff', '#1670c0'], ['#3fa9f5', '#e8f5ff']];

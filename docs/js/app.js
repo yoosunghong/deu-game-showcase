@@ -1,6 +1,6 @@
-import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS } from './config.js';
-import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js';
-import { cover, arcade, avatar } from './art.js';
+import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS } from './config.js?v=85f4ce881d';
+import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=85f4ce881d';
+import { cover, arcade, avatar } from './art.js?v=85f4ce881d';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -345,6 +345,6 @@ async function route() {
 addEventListener('hashchange', () => { scrollTo(0, 0); main.focus({ preventScroll: true }); route(); });
 
 try {
-  api = await import('./firebase.js');
+  api = await import('./firebase.js?v=85f4ce881d');
   api.onUser(u => { user = u; route(); });
 } catch (e) { console.error(e); show('오류', '<p class="band">서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); }

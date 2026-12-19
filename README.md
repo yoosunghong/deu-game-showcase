@@ -21,6 +21,8 @@
 
 저장소의 **Settings > Pages**에서 브랜치 `main`, 폴더 `/docs`를 선택합니다. 주소는 https://yoosung.dev/deu-game-showcase/ 입니다.
 
+`docs/` 파일을 고친 뒤에는 커밋 전에 `node tools/stamp.mjs`를 실행합니다. CSS와 JS 주소에 새 버전(`?v=...`)이 붙어서, Cloudflare나 브라우저가 보관한 예전 파일이 새 화면과 섞이지 않습니다.
+
 ## 레벨, 코인, 상점
 
 | 활동 | 경험치 | 코인 | 조건 |
