@@ -1,6 +1,6 @@
-import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, STATUS, STORES, REASONS } from './config.js?v=7598805f6a';
-import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=7598805f6a';
-import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=7598805f6a';
+import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, STATUS, STORES, REASONS } from './config.js?v=b5121a60db';
+import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=b5121a60db';
+import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=b5121a60db';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -16,6 +16,7 @@ $('#logo').textContent = $('#foot').textContent = SITE.name;
 document.title = SITE.tab;
 
 let api, user = null, turn = 0;
+let stopBanner = null;
 const show = (title, html) => { document.title = title ? `${title} | ${SITE.tab}` : SITE.tab; main.innerHTML = html; };
 const sheet = (title, body, small = true) => show(title, `<section class="band"><div class="sheet${small ? ' small' : ''}"><h1>${esc(title)}</h1>${body}</div></section>`);
 const go = path => { if (location.hash === '#' + path) route(); else location.hash = path; };
@@ -158,13 +159,86 @@ const perks = () => `<ul class="perks">
   <li><h3>피드백</h3><p class="row"><span class="num">+${REWARD.feedback.xp} XP</span>${coins(REWARD.feedback.coins)}</p><p class="note">다른 사람 게임에 ${REWARD.feedbackMin}자 이상 남기면, 게임마다 한 번 받습니다.</p></li>
   <li><h3>아바타 꾸미기</h3><p>모은 코인으로 상점에서 모자, 옷, 소품을 삽니다. 높은 레벨에서만 파는 아이템도 있습니다.</p><p><a href="#/shop">상점 보기</a></p></li></ul>`;
 
+const carouselSlide = g => `<a class="banner-slide" href="#/game/${esc(g.id)}">
+  <div class="banner-art">${cover(g, 'eager')}</div>
+  <div class="banner-copy">
+    <p class="banner-meta">${statusTag(g)} <span>${esc([g.genre, g.platform].filter(Boolean).join(' · '))}</span></p>
+    <h2>${esc(g.title)}</h2>
+    <p class="banner-team">${esc([g.team, g.year].filter(Boolean).join(' · '))}</p>
+    <p class="banner-summary">${esc(g.summary)}</p>
+    <span class="banner-link">게임 자세히 보기 <span aria-hidden="true">→</span></span>
+  </div></a>`;
+
+function gameBanner(games) {
+  return `<section class="band showcase" aria-label="게임 쇼케이스"><div class="in">
+    <h1 class="sr">${esc(SITE.name)}</h1>
+    <div class="banner" id="game-banner">
+      <div class="banner-stage">${carouselSlide(games[0])}</div>
+      ${games.length > 1 ? `<div class="banner-controls">
+        <div class="banner-position num"><span class="sr">현재 게임 </span><span data-position>1</span> <span aria-hidden="true">/</span><span class="sr">전체 </span> ${games.length}</div>
+        <div class="banner-progress" aria-hidden="true"><i></i></div>
+        <button type="button" data-prev aria-label="이전 게임">‹</button>
+        <button type="button" data-next aria-label="다음 게임">›</button>
+        <button type="button" data-play aria-label="자동 전환 일시정지">Ⅱ</button>
+      </div><p class="sr" role="status" data-announcement></p>` : ''}
+    </div>
+    <div class="banner-intro"><p>${esc(SITE.intro)}</p><a class="btn main" href="#/new">내 게임 등록하기</a></div>
+  </div></section>`;
+}
+
+function startBanner(games) {
+  if (games.length < 2) return;
+  const banner = $('#game-banner'), stage = $('.banner-stage', banner);
+  const progress = $('.banner-progress i', banner), play = $('[data-play]', banner);
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const events = new AbortController(), options = { signal: events.signal };
+  let index = 0, timer, paused = motion.matches, hovered = false, focused = false;
+  const interval = 6000;
+  const schedule = () => {
+    clearTimeout(timer);
+    progress.style.animation = 'none';
+    if (paused || hovered || focused || document.hidden) return;
+    // 슬라이드가 바뀌거나 다시 재생할 때 진행 표시를 처음부터 시작합니다.
+    void progress.offsetWidth;
+    progress.style.animation = `banner-progress ${interval}ms linear forwards`;
+    timer = setTimeout(() => move(1), interval);
+  };
+  const move = (step, announce = false) => {
+    index = (index + step + games.length) % games.length;
+    stage.innerHTML = carouselSlide(games[index]);
+    $('[data-position]', banner).textContent = index + 1;
+    if (announce) $('[data-announcement]', banner).textContent = `${games[index].title}, ${index + 1}/${games.length}`;
+    schedule();
+  };
+  const drawPlay = () => {
+    play.textContent = paused ? '▶' : 'Ⅱ';
+    play.setAttribute('aria-label', paused ? '자동 전환 재생' : '자동 전환 일시정지');
+  };
+  $('[data-prev]', banner).addEventListener('click', () => move(-1, true), options);
+  $('[data-next]', banner).addEventListener('click', () => move(1, true), options);
+  play.addEventListener('click', () => { paused = !paused; drawPlay(); schedule(); }, options);
+  stage.addEventListener('mouseenter', () => { hovered = true; schedule(); }, options);
+  stage.addEventListener('mouseleave', () => { hovered = false; schedule(); }, options);
+  stage.addEventListener('focusin', () => { focused = true; schedule(); }, options);
+  stage.addEventListener('focusout', () => { focused = false; schedule(); }, options);
+  const onMotion = e => { if (e.matches) { paused = true; drawPlay(); schedule(); } };
+  motion.addEventListener('change', onMotion, options);
+  document.addEventListener('visibilitychange', schedule, options);
+  stopBanner = () => {
+    clearTimeout(timer);
+    events.abort();
+  };
+  drawPlay();
+  schedule();
+}
+
 async function home(t) {
   const games = await api.listGames();
   if (t !== turn) return;
   const years = [...new Set(games.map(g => g.year))].sort((a, b) => b - a);
   const opts = list => list.map(v => `<option>${esc(v)}</option>`).join('');
   const picks = games.filter(g => g.featured);
-  show('', `<section class="band hero"><div class="in"><div class="say"><h1>${esc(SITE.name)}</h1><p>${esc(SITE.intro)}</p><a class="btn main" href="#/new">내 게임 등록하기</a></div>${arcade}</div></section>
+  show('', `${games.length ? gameBanner(games) : `<section class="band hero"><div class="in"><div class="say"><h1>${esc(SITE.name)}</h1><p>${esc(SITE.intro)}</p><a class="btn main" href="#/new">내 게임 등록하기</a></div>${arcade}</div></section>`}
   ${picks.length ? `<section class="band picks-band"><div class="in stack"><h2>추천 게임</h2><ul class="grid">${picks.map(card).join('')}</ul></div></section>` : ''}
   <section class="band"><div class="in"><div class="tools"><h2>게임 둘러보기</h2>
   <input id="q" type="search" placeholder="게임이나 팀 이름" aria-label="게임이나 팀 이름으로 찾기">
@@ -184,6 +258,7 @@ async function home(t) {
   };
   for (const s of ['#q', '#status', '#genre', '#year', '#sort']) $(s).addEventListener('input', draw);
   draw();
+  startBanner(games);
 }
 
 async function detail(t, id) {
@@ -598,6 +673,8 @@ const missing = () => sheet('찾을 수 없습니다', '<p>삭제되었거나 �
 
 const pages = { '': home, game: detail, new: edit, edit, login, join, reset, verify, me, shop, admin, privacy };
 async function route() {
+  stopBanner?.();
+  stopBanner = null;
   const t = ++turn;
   const [path, query] = (location.hash.slice(1) || '/').split('?');
   const [, name, id] = path.split('/');
@@ -608,6 +685,6 @@ async function route() {
 addEventListener('hashchange', () => { scrollTo(0, 0); main.focus({ preventScroll: true }); route(); });
 
 try {
-  api = await import('./firebase.js?v=7598805f6a');
+  api = await import('./firebase.js?v=b5121a60db');
   api.onUser(u => { user = u; route(); });
 } catch (e) { console.error(e); show('오류', '<p class="band">서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); }

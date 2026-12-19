@@ -39,6 +39,48 @@ nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .hero .say{padding-bottom:88px;position:relative}
 .hero svg{width:100%;overflow:visible}
 
+.showcase{background:linear-gradient(180deg,#d8efff,var(--soft));padding-top:clamp(16px,3vw,36px);padding-bottom:24px}
+.banner{background:#0d2b45;color:#fff;border-radius:12px;overflow:hidden;box-shadow:0 12px 30px rgb(13 43 69/.14)}
+.banner-slide{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);min-height:380px;color:inherit;text-decoration:none;background:linear-gradient(125deg,#0d2b45,#133b5f);animation:banner-appear .35s ease-out}
+.banner-slide:focus-visible{outline:3px solid #8fd0ff;outline-offset:-4px}
+.banner-copy{grid-area:1/1;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;padding:32px clamp(24px,4vw,48px)}
+.banner-copy h2{font-family:'IBM Plex Sans KR',sans-serif;font-size:clamp(28px,3.4vw,46px);font-weight:600;line-height:1.14}
+.banner-copy h2,.banner-team,.banner-summary{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;-webkit-line-clamp:2}
+.banner-meta{display:flex;align-items:center;gap:10px;color:#c4e4fc;font-size:14px;font-weight:600;max-width:100%}
+.banner-meta>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.banner-meta .tag{background:#c4e4fc;color:#0d2b45;box-shadow:none;padding:5px 8px;flex:none}
+.banner-meta .tag.on{background:#4db2f7;color:#0d2b45}
+.banner-team{color:#a6c8e5;font-size:14px;-webkit-line-clamp:1}
+.banner-summary{color:#eaf6ff;line-height:1.5;-webkit-line-clamp:3}
+.banner-link{display:inline-flex;align-items:center;gap:18px;margin-top:8px;padding:9px 16px;background:#fff;color:var(--ink);border-radius:6px;font-weight:600;min-height:44px}
+.banner-slide:hover .banner-link{background:#c9ebff}
+.banner-art{grid-area:1/2;position:relative;min-height:100%;overflow:hidden;display:grid}
+.banner-art .cover{position:absolute;inset:0;height:100%;width:100%;aspect-ratio:auto;border:0;border-radius:0}
+.banner-art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#123759 0%,transparent 18%);pointer-events:none}
+@keyframes banner-appear{from{opacity:.5}to{opacity:1}}
+.banner-controls{display:flex;align-items:center;gap:8px;padding:10px 18px;background:#091f34;border-top:1px solid rgb(255 255 255/.14)}
+.banner-position{font-size:13px;color:#c4e4fc;white-space:nowrap}
+.banner-position [data-position]{color:#fff;font-size:16px}
+.banner-progress{flex:1;height:3px;overflow:hidden;border-radius:3px;background:rgb(255 255 255/.2);margin:0 10px}
+.banner-progress i{height:100%;display:block;background:#8fd0ff;transform:scaleX(0);transform-origin:left}
+@keyframes banner-progress{to{transform:scaleX(1)}}
+.banner-controls button{width:44px;height:44px;flex:none;border:1px solid rgb(196 228 252/.3);border-radius:6px;background:transparent;color:#fff;font:26px/1 sans-serif;cursor:pointer}
+.banner-controls [data-play]{font-size:16px}
+.banner-controls button:hover{background:#1f4567;border-color:#8fd0ff}
+.banner-controls button:focus-visible{outline-color:#8fd0ff}
+.banner-intro{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin-top:18px;color:#345875}
+.banner-intro p{flex:1 1 300px;font-size:15px}
+@media(max-width:820px){
+  .banner-slide{grid-template-columns:minmax(0,1fr);min-height:0}
+  .banner-art{grid-area:1/1;aspect-ratio:16/9;min-height:0}
+  .banner-art::after{background:linear-gradient(0deg,rgb(13 43 69/.45),transparent 24%)}
+  .banner-copy{grid-area:2/1;min-height:330px;padding:22px 24px;justify-content:flex-start}
+  .banner-copy h2{font-size:clamp(26px,5vw,36px)}
+  .banner-link{margin-top:auto}
+}
+@media(max-width:480px){.banner-copy{padding:18px;min-height:306px}.banner-controls{padding:8px 12px;gap:6px}.banner-progress{margin:0 4px}.banner-intro p{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){.banner-slide{animation:none}}
+
 .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:24px}
 .tools h2{margin-right:auto;padding:8px 0}
 .tools input{width:220px}.tools select{width:auto}

@@ -1,5 +1,5 @@
 // 그림: 게임 표지, 첫 화면 오락기, 아바타. 모두 픽셀 그림입니다.
-import { SKINS, DEFAULT_LOOK } from './items.js?v=7598805f6a';
+import { SKINS, DEFAULT_LOOK } from './items.js?v=b5121a60db';
 
 const https = url => { try { const u = new URL(String(url).trim()); return u.protocol === 'https:' ? u : null; } catch { return null; } };
 // 유튜브 주소(일반, 단축, 쇼츠, 라이브, 임베드)에서 영상 ID만 꺼냅니다.
@@ -19,10 +19,10 @@ export const isPicture = v => typeof v === 'string' && /^data:image\/(webp|jpeg|
 
 // 표지: 대표 이미지, 없으면 유튜브 썸네일, 그것도 없으면 제목으로 만든 좌우 대칭 픽셀 캐릭터
 const PAIRS = [['#1670c0', '#fff'], ['#d9f1ff', '#0d2b45'], ['#0d2b45', '#7cc4f5'], ['#7cc4f5', '#0d2b45'], ['#ffffff', '#1670c0'], ['#3fa9f5', '#e8f5ff']];
-export function cover(g) {
-  if (isPicture(g.cover)) return `<div class="cover"><img src="${g.cover}" alt="" loading="lazy"></div>`;
+export function cover(g, loading = 'lazy') {
+  if (isPicture(g.cover)) return `<div class="cover"><img src="${g.cover}" alt="" loading="${loading}"></div>`;
   const yt = videoOf(g);
-  if (yt) return `<div class="cover"><img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy"></div>`;
+  if (yt) return `<div class="cover"><img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="" loading="${loading}"></div>`;
   let h = 2166136261;
   for (const c of g.title) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0;
   const [bg, fg] = PAIRS[h % PAIRS.length];
