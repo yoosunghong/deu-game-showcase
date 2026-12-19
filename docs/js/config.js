@@ -12,8 +12,9 @@ export const isSchool = email => String(email || '').toLowerCase().split('@').po
 
 export const GENRES = ['액션', '플랫포머', '퍼즐', 'RPG', '전략', '시뮬레이션', '캐주얼', '공포', '기타'];
 export const PLATFORMS = ['Windows', 'macOS', '웹 브라우저', 'Android', 'iOS', 'VR'];
-// 분류. 바꿀 때는 firestore.rules의 categories()도 함께 바꾸세요.
-export const CATEGORIES = ['졸업작품', '캡스톤디자인', '수업 과제', '게임잼', '공모전', '개인 프로젝트'];
+// 출시 여부. 출시면 출시 플랫폼(스토어)을 고르거나 직접 적습니다(최대 8개, 30자까지).
+export const STATUS = { dev: '개발 중', released: '출시' };
+export const STORES = ['Steam', 'Google Play', 'App Store', 'itch.io', 'Epic Games Store', 'Nintendo eShop', 'PlayStation Store', 'Microsoft Store', '웹사이트'];
 // 신고 사유
 export const REASONS = { inappropriate: '부적절한 내용', spam: '광고나 도배', copyright: '저작권 침해', privacy: '개인정보 노출', etc: '기타' };
 

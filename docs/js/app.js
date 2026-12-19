@@ -1,6 +1,6 @@
-import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, CATEGORIES, REASONS } from './config.js?v=556914e5a6';
-import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=556914e5a6';
-import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=556914e5a6';
+import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, STATUS, STORES, REASONS } from './config.js?v=7598805f6a';
+import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=7598805f6a';
+import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=7598805f6a';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -108,9 +108,10 @@ const crewRow = (m = {}, c = '') => `<li class="crew-row"><input data-f="role" a
 
 // 링크: 기본 2칸, 최대 5개
 const MAX_LINKS = 5;
-const KINDS = { build: '빌드 다운로드', play: '웹에서 플레이', video: '영상', sns: 'SNS', etc: '기타' };
-const linkRow = (l = {}) => `<li class="link-row"><select data-f="kind" aria-label="링크 종류">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${k === l.kind ? ' selected' : ''}>${v}</option>`).join('')}</select><input data-f="url" type="url" aria-label="주소" placeholder="https://..." maxlength="500" value="${esc(l.url)}"><button type="button" class="text" data-x>빼기</button></li>`;
-const linkLabel = (l, host) => l.kind === 'sns' ? `SNS (${host})` : l.kind === 'etc' ? host : KINDS[l.kind];
+const KINDS = { build: '빌드 다운로드', play: '웹에서 플레이', release: '출시 페이지', video: '영상', sns: 'SNS', etc: '기타', custom: '직접 입력' };
+const linkRow = (l = {}) => `<li class="link-row${l.kind === 'custom' ? ' custom' : ''}"><select data-f="kind" aria-label="링크 종류">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${k === l.kind ? ' selected' : ''}>${v}</option>`).join('')}</select><input data-f="label" aria-label="링크 이름" placeholder="링크 이름" maxlength="20" value="${esc(l.label)}"><input data-f="url" type="url" aria-label="주소" placeholder="https://..." maxlength="500" value="${esc(l.url)}"><button type="button" class="text" data-x>빼기</button></li>`;
+const linkLabel = (l, host) => l.kind === 'custom' ? l.label : l.kind === 'sns' ? `SNS (${host})` : l.kind === 'etc' ? host : KINDS[l.kind];
+const statusTag = g => `<span class="tag ${g.status === 'released' ? 'on' : 'soft'}">${STATUS[g.status] || STATUS.dev}</span>`;
 
 // 이미지: 최대 10장. 원본은 긴 변 1600px 이하 약 500KB, 목록 썸네일은 480x270으로 줄여 저장합니다.
 const MAX_PICS = 10;
@@ -146,7 +147,7 @@ async function thumb(src) {
 const readFile = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 
 const counts = g => `<p class="counts"><span title="좋아요"><i aria-hidden="true">♥</i> <span class="num">${g.likeCount}</span><span class="sr"> 좋아요</span></span><span title="피드백"><i aria-hidden="true">💬</i> <span class="num">${g.commentCount}</span><span class="sr"> 피드백</span></span></p>`;
-const cardBody = g => `<a class="game" href="#/game/${esc(g.id)}">${cover(g)}<h3>${esc(g.title)}</h3><p>${esc(g.summary)}</p><p class="meta">${esc([g.category, g.team, g.genre, g.year].filter(Boolean).join(', '))}</p>${counts(g)}</a>`;
+const cardBody = g => `<a class="game" href="#/game/${esc(g.id)}">${cover(g)}<h3>${esc(g.title)}</h3><p>${esc(g.summary)}</p><p class="meta">${statusTag(g)} ${esc([g.team, g.genre, g.year].join(', '))}</p>${counts(g)}</a>`;
 const card = g => `<li>${cardBody(g)}</li>`;
 // 내 게임: 바로 고칠 수 있게 수정 버튼을 붙입니다.
 const myCard = g => `<li>${cardBody(g)}<div class="row card-tools"><a class="btn" href="#/edit/${esc(g.id)}">수정</a>${g.hidden ? '<span class="tag bad">관리자가 숨김</span>' : ''}</div></li>`;
@@ -167,21 +168,21 @@ async function home(t) {
   ${picks.length ? `<section class="band picks-band"><div class="in stack"><h2>추천 게임</h2><ul class="grid">${picks.map(card).join('')}</ul></div></section>` : ''}
   <section class="band"><div class="in"><div class="tools"><h2>게임 둘러보기</h2>
   <input id="q" type="search" placeholder="게임이나 팀 이름" aria-label="게임이나 팀 이름으로 찾기">
-  <select id="cat" aria-label="분류"><option value="">모든 분류</option>${opts(CATEGORIES)}</select>
+  <select id="status" aria-label="출시 여부"><option value="">개발 중과 출시 모두</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
   <select id="genre" aria-label="장르"><option value="">모든 장르</option>${opts(GENRES)}</select>
   <select id="year" aria-label="연도"><option value="">모든 연도</option>${opts(years)}</select>
   <select id="sort" aria-label="정렬">${Object.entries(SORTS).map(([k, [name]]) => `<option value="${k}">${name}</option>`).join('')}</select></div><div id="list" aria-live="polite"></div></div></section>
   <section class="band soft"><div class="in"><h2>활동하고 레벨 올리기</h2>${perks()}</div></section>`);
   const draw = () => {
-    const q = $('#q').value.trim().toLowerCase(), genre = $('#genre').value, year = $('#year').value, cat = $('#cat').value;
+    const q = $('#q').value.trim().toLowerCase(), genre = $('#genre').value, year = $('#year').value, status = $('#status').value;
     const by = SORTS[$('#sort').value][1];
-    const hit = games.filter(g => (!q || `${g.title} ${g.team}`.toLowerCase().includes(q)) && (!genre || g.genre === genre) && (!year || g.year === +year) && (!cat || g.category === cat))
+    const hit = games.filter(g => (!q || `${g.title} ${g.team}`.toLowerCase().includes(q)) && (!genre || g.genre === genre) && (!year || g.year === +year) && (!status || g.status === status))
       .sort((a, b) => by(b) - by(a) || b.createdAt - a.createdAt);
     $('#list').innerHTML = hit.length ? `<ul class="grid">${hit.map(card).join('')}</ul>`
       : games.length ? '<div class="empty">조건에 맞는 게임이 없습니다. 검색어나 장르를 바꿔 보세요.</div>'
       : '<div class="empty">아직 등록된 게임이 없습니다.<a class="btn main" href="#/new">첫 게임 등록하기</a></div>';
   };
-  for (const s of ['#q', '#cat', '#genre', '#year', '#sort']) $(s).addEventListener('input', draw);
+  for (const s of ['#q', '#status', '#genre', '#year', '#sort']) $(s).addEventListener('input', draw);
   draw();
 }
 
@@ -205,7 +206,7 @@ async function detail(t, id) {
   ${yt ? `<iframe class="video" src="https://www.youtube-nocookie.com/embed/${yt}" title="${esc(g.title)} 영상" allow="encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>` : pics.length ? '' : cover(g)}
   ${pics.length ? `<div class="gallery" id="gallery" aria-busy="true"><div class="shot">${cover(g)}</div>${pics.length > 1 ? `<ul class="shots" aria-label="게임 이미지 ${pics.length}장"></ul>` : ''}</div>` : ''}
   </div><div class="side"><h1>${esc(g.title)}</h1><p>${esc(g.summary)}</p>
-  <dl>${g.category ? `<dt>분류</dt><dd>${esc(g.category)}</dd>` : ''}<dt>팀</dt><dd>${esc(g.team)}</dd><dt>장르</dt><dd>${esc(g.genre)}</dd><dt>연도</dt><dd>${esc(g.year)}</dd><dt>플랫폼</dt><dd>${esc(g.platform)}</dd><dt>등록</dt><dd id="owner">${who(g.ownerName)}</dd></dl>
+  <dl><dt>상태</dt><dd>${statusTag(g)}${g.status === 'released' && g.stores.length ? ` ${esc(g.stores.join(', '))}` : ''}</dd><dt>팀</dt><dd>${esc(g.team)}</dd><dt>장르</dt><dd>${esc(g.genre)}</dd><dt>연도</dt><dd>${esc(g.year)}</dd><dt>플랫폼</dt><dd>${esc(g.platform)}</dd><dt>등록</dt><dd id="owner">${who(g.ownerName)}</dd></dl>
   ${g.members?.length ? `<div class="stack crew-box"><h3>팀원</h3><ul class="crew-list">${g.members.map((m, i) => `<li><span class="role">${esc(m.role || '팀원')}</span><b>${esc(m.name)}</b><span class="ct" data-i="${i}"></span></li>`).join('')}</ul>${isMember() ? '' : '<p class="note">연락처는 학교 이메일 인증 회원에게만 보입니다.</p>'}</div>` : ''}
   ${links.length ? `<div class="stack links">${links.map((l, i) => `<a class="btn${i ? '' : ' go'}" href="${esc(l.u.href)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(l, l.u.hostname))}</a>`).join('')}<p class="note">링크는 모두 외부 사이트로 이동합니다.</p></div>` : '<p class="note">아직 공개된 링크가 없습니다.</p>'}
   <div class="row">${likeBtn}${isMember() && !mine ? '<button class="text" id="rep-game">신고</button>' : ''}</div>
@@ -309,7 +310,11 @@ async function edit(t, id) {
   <div class="two"><label>장르<select id="g-genre" name="genre" required>${pick(GENRES, g.genre)}</select></label>
   <label>플랫폼<select id="g-platform" name="platform" required>${pick(PLATFORMS, g.platform)}</select></label>
   <label>제작 연도<input id="g-year" name="year" type="number" required min="2000" max="2100" value="${esc(g.year)}"></label></div>
-  <label>분류<small>선택 항목입니다. 목록에서 분류로 찾을 수 있습니다.</small><select id="g-cat" name="category"><option value="">분류 없음</option>${CATEGORIES.map(x => `<option${x === g.category ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+  <fieldset class="f release"><legend>출시 여부</legend>
+  <div class="row">${Object.entries(STATUS).map(([k, v]) => `<label class="choice"><input type="radio" name="status" value="${k}"${(g.status || 'dev') === k ? ' checked' : ''}> ${v}</label>`).join('')}</div>
+  <div id="stores" class="stack stores"${g.status === 'released' ? '' : ' hidden'}><span>출시 플랫폼<small class="hint">출시한 곳을 모두 고르세요. 목록에 없으면 아래에 직접 적습니다. 최대 8개.</small></span>
+  <div class="row">${STORES.map(x => `<label class="choice"><input type="checkbox" name="store" value="${esc(x)}"${(g.stores || []).includes(x) ? ' checked' : ''}> ${esc(x)}</label>`).join('')}</div>
+  <label>직접 입력<small>쉼표로 나눠 적습니다. 예: Tapping, 원스토어</small><input id="g-store-etc" maxlength="200" value="${esc((g.stores || []).filter(x => !STORES.includes(x)).join(', '))}"></label></div></fieldset>
   <div class="f" role="group" aria-labelledby="crew-h"><span id="crew-h">팀원</span><small class="hint">선택 항목입니다. 최대 ${MAX_CREW}명. 역할과 닉네임은 누구나 보고, 연락처는 학교 이메일 인증 회원에게만 보입니다. 팀원에게 동의를 받고 적어 주세요.</small>
   <ul class="crew-rows" id="crew">${(g.members || []).map((m, i) => crewRow(m, contacts[i] || '')).join('')}</ul>
   <datalist id="roles">${ROLES.map(r => `<option value="${esc(r)}">`).join('')}</datalist><div><button type="button" class="btn" id="add-crew">팀원 추가</button></div></div>
@@ -321,6 +326,11 @@ async function edit(t, id) {
   <div class="row"><label class="btn" id="add-pic">이미지 추가<input type="file" id="pic-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label><span class="note" id="pic-msg" role="status"></span></div></div>
   <label>게임 소개<small>조작법과 실행 방법을 적어 두면 좋습니다.</small><textarea id="g-desc" name="description" maxlength="5000" style="min-height:200px">${esc(g.description)}</textarea></label>
   <p class="err" role="alert"></p><div class="row"><button class="btn main">${id ? '저장' : '등록하기'}</button><a class="btn" href="#${id ? `/game/${esc(id)}` : '/'}">취소</a></div></form></div></section>`);
+  const storeBox = $('#stores');
+  $('#gf').addEventListener('change', e => {
+    if (e.target.name === 'status') storeBox.hidden = e.target.value !== 'released';
+    if (e.target.dataset.f === 'kind') { const li = e.target.closest('li'); li.classList.toggle('custom', e.target.value === 'custom'); if (e.target.value === 'custom') $('[data-f=label]', li).focus(); }
+  });
   const linkList = $('#links'), addLink = $('#add-link');
   const linkLimit = () => { addLink.disabled = linkList.children.length >= MAX_LINKS; addLink.textContent = addLink.disabled ? `링크는 ${MAX_LINKS}개까지입니다` : '링크 추가'; };
   addLink.addEventListener('click', () => { linkList.insertAdjacentHTML('beforeend', linkRow({ kind: 'etc' })); linkLimit(); linkList.lastElementChild.querySelector('input').focus(); });
@@ -372,7 +382,18 @@ async function edit(t, id) {
     if (rows.some(r => !r.name)) throw new Error('팀원 닉네임을 적어 주세요. 필요 없는 줄은 빼기를 누르세요.');
     const wrong = rows.find(r => r.contact && !isEmail(r.contact) && !isPhone(r.contact));
     if (wrong) throw new Error(`${wrong.name}의 연락처를 확인해 주세요. 전화번호(010-1234-5678)나 이메일만 적을 수 있습니다.`);
-    const links = [...linkList.children].map(li => ({ kind: $('select', li).value, url: $('input', li).value.trim() })).filter(l => l.url);
+    const links = [...linkList.children].map(li => {
+      const kind = $('[data-f=kind]', li).value, url = $('[data-f=url]', li).value.trim(), label = $('[data-f=label]', li).value.trim();
+      return kind === 'custom' ? { kind, label, url } : { kind, url };
+    }).filter(l => l.url);
+    const unnamed = links.find(l => l.kind === 'custom' && !l.label);
+    if (unnamed) throw new Error(`직접 입력한 링크의 이름을 적어 주세요: ${unnamed.url}`);
+    const status = d.status === 'released' ? 'released' : 'dev';
+    const stores = status === 'dev' ? [] : [...new Set([...[...$('#gf').querySelectorAll('[name=store]:checked')].map(i => i.value), ...$('#g-store-etc').value.split(',').map(x => x.trim()).filter(Boolean)])];
+    if (status === 'released' && !stores.length) throw new Error('출시 플랫폼을 하나 이상 고르거나 적어 주세요.');
+    if (stores.length > 8) throw new Error('출시 플랫폼은 8개까지 적을 수 있습니다.');
+    const longStore = stores.find(x => x.length > 30);
+    if (longStore) throw new Error(`출시 플랫폼 이름은 30자까지입니다: ${longStore}`);
     const bad = links.find(l => !https(l.url) || /["<> ]/.test(l.url));
     if (bad) throw new Error(`링크 주소를 확인해 주세요. https://로 시작해야 합니다: ${bad.url}`);
     const badVideo = links.find(l => l.kind === 'video' && /youtu/.test(l.url) && !youtubeId(l.url));
@@ -380,7 +401,8 @@ async function edit(t, id) {
     const pick = pics.find(p => p.id === coverId);
     const old = new Set(oldPics.map(p => p.id));
     const coverThumb = !pick ? '' : pick.id === g.coverId && isPicture(g.cover) ? g.cover : await thumb(pick.src);
-    const data = { ...d, year: +d.year, links, members: rows.map(({ role, name }) => ({ role, name })), images: pics.map(p => p.id), coverId: pick?.id || '', cover: coverThumb };
+    delete d.store;
+    const data = { ...d, status, stores, year: +d.year, links, members: rows.map(({ role, name }) => ({ role, name })), images: pics.map(p => p.id), coverId: pick?.id || '', cover: coverThumb };
     const btn = $('#gf button.main'), label = btn.textContent;
     const saved = await api.saveGame(id, data, rows.map(r => r.contact),
       { add: pics.filter(p => p.fresh).map(p => ({ id: p.id, data: p.src })), remove: [...old].filter(i => !pics.some(p => p.id === i)) },
@@ -586,6 +608,6 @@ async function route() {
 addEventListener('hashchange', () => { scrollTo(0, 0); main.focus({ preventScroll: true }); route(); });
 
 try {
-  api = await import('./firebase.js?v=556914e5a6');
+  api = await import('./firebase.js?v=7598805f6a');
   api.onUser(u => { user = u; route(); });
 } catch (e) { console.error(e); show('오류', '<p class="band">서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); }

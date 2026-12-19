@@ -33,7 +33,8 @@ const W = {
   patch: (path, data, t = []) => ({ update: { name: `${DOCS}/${path}`, fields: fields(data) }, updateMask: { fieldPaths: Object.keys(data) }, currentDocument: { exists: true }, ...tx(t) }),
   del: path => ({ delete: `${DOCS}/${path}` }),
 };
-const commit = async (writes, token) => (await post(`${FS}/${DOCS}:commit`, { writes }, token)).status;
+let lastError = '';
+const commit = async (writes, token) => { const r = await post(`${FS}/${DOCS}:commit`, { writes }, token); lastError = r.body?.error?.message || ''; return r.status; };
 const create = (path, data, token, t) => commit([W.create(path, data, t)], token);
 const patch = (path, data, token, t) => commit([W.patch(path, data, t)], token);
 const del = (path, token) => commit([W.del(path)], token);
@@ -52,12 +53,12 @@ const profile = async (u, token = u.token) => (await call('GET', `${FS}/${DOCS}/
 const num = (f, k) => +f[k].integerValue;
 
 let bad = 0;
-const check = (label, status, want) => { const ok = want ? status === 200 : status === 403; if (!ok) bad++; console.log(ok ? 'PASS' : `FAIL(${status})`, label); };
+const check = (label, status, want) => { const ok = want ? status === 200 : status === 403; if (!ok) bad++; console.log(ok ? 'PASS' : `FAIL(${status})`, label, ok || !want ? '' : lastError.replace(/\s+/g, ' ').slice(0, 200)); };
 const same = (label, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad++; console.log(ok ? 'PASS' : `FAIL(${JSON.stringify(got)})`, label); };
 
 const LOOK = { skin: 0, hair: 0, hat: '', face: '', top: '', hand: '', bg: '' };
 const fresh = (u, o = {}) => ({ name: u.name, xp: 0, coins: 50, owned: [], look: LOOK, last: '', gameAt: null, ...o });
-const game = (u, o = {}) => ({ title: 'T', team: 'A', summary: 'S', description: '', genre: 'RPG', platform: 'Windows', year: 2026, links: [{ kind: 'build', url: 'https://example.com/x' }, { kind: 'video', url: 'https://youtu.be/aaaaaaaaaaa' }], category: '', likeCount: 0, commentCount: 0, hidden: false, featured: false, ownerId: u.uid, ownerName: u.name, ...o });
+const game = (u, o = {}) => ({ title: 'T', team: 'A', summary: 'S', description: '', genre: 'RPG', platform: 'Windows', year: 2026, links: [{ kind: 'build', url: 'https://example.com/x' }, { kind: 'video', url: 'https://youtu.be/aaaaaaaaaaa' }], status: 'dev', likeCount: 0, commentCount: 0, hidden: false, featured: false, ownerId: u.uid, ownerName: u.name, ...o });
 const com = (u, o = {}) => ({ text: '좋은 게임이에요. 조작감이 좋아요.', authorId: u.uid, authorName: u.name, ...o });
 const gid = s => `${s}${run}`;
 
@@ -161,11 +162,39 @@ check('관리자는 게임과 연락처를 지운다', await commit([W.del(`game
 console.log('— 수정 시각, 분류, 관리자 수정');
 check('수정 시각 없이 고치지 못한다', await patch(g, { title: 'NoTime' }, a.token), false);
 check('관리자는 남의 게임을 고친다', await edit(g, { title: '관리자 수정' }, boss.token), true);
-check('분류를 골라 등록한다', await create(`games/${gid('cat')}`, game(a, { category: '게임잼' }), a.token), true);
-check('없는 분류는 막는다', await create(`games/${gid('cx')}`, game(a, { category: '광고' }), a.token), false);
+check('분류는 더 이상 받지 않는다', await create(`games/${gid('cat')}`, game(a, { category: '게임잼' }), a.token), false);
+check('출시한 게임은 출시 플랫폼과 함께 등록한다', await create(`games/${gid('rel')}`, game(a, { status: 'released', stores: ['Steam', 'Google Play'] }), a.token), true);
+check('출시했는데 출시 플랫폼이 없으면 막는다', await create(`games/${gid('r0')}`, game(a, { status: 'released', stores: [] }), a.token), false);
+check('개발 중인 게임에는 출시 플랫폼을 적지 않는다', await create(`games/${gid('r1')}`, game(a, { status: 'dev', stores: ['Steam'] }), a.token), false);
+check('정해지지 않은 출시 상태는 막는다', await create(`games/${gid('r2')}`, game(a, { status: 'beta' }), a.token), false);
+check('출시 플랫폼은 8개까지', await create(`games/${gid('r3')}`, game(a, { status: 'released', stores: Array(9).fill('Steam') }), a.token), false);
+check('너무 긴 출시 플랫폼 이름은 막는다', await create(`games/${gid('r4')}`, game(a, { status: 'released', stores: ['x'.repeat(31)] }), a.token), false);
+check('출시 페이지와 직접 입력 링크를 넣는다', await create(`games/${gid('lk2')}`, game(a, { links: [{ kind: 'release', url: 'https://store.steampowered.com/app/1' }, { kind: 'custom', label: '개발 블로그', url: 'https://blog.example.com' }] }), a.token), true);
+check('직접 입력 링크는 이름이 있어야 한다', await create(`games/${gid('lk3')}`, game(a, { links: [{ kind: 'custom', url: 'https://blog.example.com' }] }), a.token), false);
+check('직접 입력 링크 이름은 20자까지', await create(`games/${gid('lk4')}`, game(a, { links: [{ kind: 'custom', label: 'x'.repeat(21), url: 'https://blog.example.com' }] }), a.token), false);
+check('다른 종류 링크에는 이름을 붙이지 못한다', await create(`games/${gid('lk5')}`, game(a, { links: [{ kind: 'build', label: '가짜', url: 'https://example.com' }] }), a.token), false);
+check('출시로 바꾸면서 출시 플랫폼을 적는다', await edit(g, { status: 'released', stores: ['itch.io'] }, a.token), true);
 check('좋아요 수를 미리 채워 등록하지 못한다', await create(`games/${gid('lk')}`, game(a, { likeCount: 50 }), a.token), false);
 check('숨긴 상태로 등록하지 못한다', await create(`games/${gid('hd')}`, game(a, { hidden: true }), a.token), false);
 check('수정하면서 좋아요 수를 바꾸지 못한다', await edit(g, { title: 'x', likeCount: 99 }, a.token), false);
+
+console.log('— 가장 큰 게임');
+{
+  const big = game(e, { description: 'x'.repeat(5000), status: 'released', stores: Array.from({ length: 8 }, (_, i) => `스토어${i}`.padEnd(30, 'x')),
+    links: Array.from({ length: 5 }, (_, i) => ({ kind: 'custom', label: '가'.repeat(20), url: `https://example.com/${'p'.repeat(400)}${i}` })),
+    members: Array.from({ length: 8 }, (_, i) => ({ role: '레'.repeat(20), name: `닉${i}`.padEnd(20, 'n') })),
+    images: Array.from({ length: 10 }, (_, i) => `bigimage${i}`.padEnd(30, 'z')), coverId: 'bigimage9'.padEnd(30, 'z'), cover: 'data:image/webp;base64,' + 'A'.repeat(70000) });
+  const BG = gid('big');
+  await create(`users/${e.uid}`, fresh(e), e.token);
+  check('팀원 8명, 링크 5개, 이미지 10장, 출시 플랫폼 8개 게임을 보상과 함께 등록한다', await commit([
+    W.create(`games/${BG}`, big),
+    W.create(`users/${e.uid}/rewards/g_${BG}`, { kind: 'game', game: BG, comment: '', xp: 100, coins: 50 }, [at('at')]),
+    W.patch(`users/${e.uid}`, { last: `g_${BG}` }, [inc('xp', 100), inc('coins', 50), at('gameAt')]),
+  ], e.token), true);
+  check('관리자는 가장 큰 게임을 고친다', await edit(`games/${BG}`, { title: '관리자 수정' }, boss.token), true);
+  check('가장 큰 게임에도 피드백을 남긴다', await addC(`games/${BG}`, 'bg1', com(c), c.token), true);
+  await del(`games/${BG}`, e.token);
+}
 
 console.log('— 좋아요');
 const H = `games/${gid('h')}`, Hid = gid('h');

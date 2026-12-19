@@ -1,6 +1,6 @@
 // Firebase 로그인(Auth)과 데이터베이스(Firestore)를 사용합니다.
-import { FIREBASE, isSchool } from './config.js?v=556914e5a6';
-import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=556914e5a6';
+import { FIREBASE, isSchool } from './config.js?v=7598805f6a';
+import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=7598805f6a';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import * as A from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import * as F from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
@@ -42,7 +42,7 @@ const readGame = d => {
   const g = read(d);
   if (!g.links) g.links = [g.buildUrl && { kind: 'build', url: g.buildUrl }, g.youtubeId && { kind: 'video', url: `https://youtu.be/${g.youtubeId}` }].filter(Boolean);
   delete g.buildUrl; delete g.youtubeId;
-  g.likeCount ||= 0; g.commentCount ||= 0; g.hidden = !!g.hidden; g.featured = !!g.featured; g.category ||= '';
+  g.likeCount ||= 0; g.commentCount ||= 0; g.hidden = !!g.hidden; g.featured = !!g.featured; g.status ||= 'dev'; g.stores ||= []; delete g.category;
   g.updatedAt = millis(g.updatedAt) ?? g.createdAt;
   return g;
 };
@@ -63,7 +63,10 @@ async function emit() {
   // 다른 탭에서 인증 링크를 눌렀을 수 있으니, 미인증 상태면 한 번 새로 확인합니다.
   // 보안 규칙은 토큰에 적힌 인증 여부를 보므로, 토큰이 예전 상태면 새로 받습니다.
   if (!u.emailVerified) await u.reload().catch(() => {});
-  if (u.emailVerified && !(await u.getIdTokenResult()).claims.email_verified) await u.getIdToken(true).catch(console.error);
+  // 계정이 지워졌거나 로그인이 만료되면 토큰을 받지 못합니다. 이때는 로그아웃해서 '불러오는 중'에 멈추지 않게 합니다.
+  const token = await u.getIdTokenResult().catch(e => { console.warn(e); return null; });
+  if (!token) return A.signOut(auth);
+  if (u.emailVerified && !token.claims.email_verified) await u.getIdToken(true).catch(console.error);
   const member = u.emailVerified && isSchool(u.email);
   const [admin, prof] = await Promise.all([
     F.getDoc(F.doc(db, 'admins', u.uid)).then(d => d.exists(), () => false),
@@ -160,7 +163,7 @@ export const saveGame = wrap(async (gid, data, contacts = [], pics = { add: [], 
   let reward = null;
   if (gid) {
     const b = F.writeBatch(db);
-    b.update(ref, { ...data, updatedAt: F.serverTimestamp(), youtubeId: F.deleteField(), buildUrl: F.deleteField() }); putContacts(b);
+    b.update(ref, { ...data, updatedAt: F.serverTimestamp(), youtubeId: F.deleteField(), buildUrl: F.deleteField(), category: F.deleteField() }); putContacts(b);
     await b.commit();
   } else {
     const u = auth.currentUser;

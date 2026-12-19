@@ -13,11 +13,14 @@ service cloud.firestore {
 
     function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     // 팀원: 역할과 닉네임은 공개, 연락처는 games/{id}/private/contacts에 따로 둡니다(최대 8명).
-    function crew(m) { return m is map && m.keys().hasOnly(['role', 'name']) && m.keys().hasAll(['role', 'name']) && text(m.role, 0, 20) && text(m.name, 1, 20); }
+    // 규칙은 요청 하나에 식을 1000개까지만 계산합니다. 항목이 많은 목록은 키 개수와 정규식으로 짧게 검사합니다.
+    // 값이 문자열이 아니거나 키가 빠지면 matches가 오류를 내서 거절됩니다.
+    function crew(m) { return m.size() == 2 && m.name.matches('.{1,20}') && m.role.matches('.{0,20}'); }
     function crewList(l) {
-      return l is list && l.size() <= 8
-        && (l.size() < 1 || crew(l[0])) && (l.size() < 2 || crew(l[1])) && (l.size() < 3 || crew(l[2])) && (l.size() < 4 || crew(l[3]))
-        && (l.size() < 5 || crew(l[4])) && (l.size() < 6 || crew(l[5])) && (l.size() < 7 || crew(l[6])) && (l.size() < 8 || crew(l[7]));
+      let n = l.size();
+      return l is list && n <= 8
+        && (n < 1 || crew(l[0])) && (n < 2 || crew(l[1])) && (n < 3 || crew(l[2])) && (n < 4 || crew(l[3]))
+        && (n < 5 || crew(l[4])) && (n < 6 || crew(l[5])) && (n < 7 || crew(l[6])) && (n < 8 || crew(l[7]));
     }
     // 연락처: 비워 두거나, 전화번호 또는 이메일
     function contact(c) { return c is string && c.size() <= 100 && c.matches('([0-9+() -]{7,20}|[^@ ]+@[^@ ]+[.][^@ ]+)?'); }
@@ -26,32 +29,34 @@ service cloud.firestore {
         && (l.size() < 1 || contact(l[0])) && (l.size() < 2 || contact(l[1])) && (l.size() < 3 || contact(l[2])) && (l.size() < 4 || contact(l[3]))
         && (l.size() < 5 || contact(l[4])) && (l.size() < 6 || contact(l[5])) && (l.size() < 7 || contact(l[6])) && (l.size() < 8 || contact(l[7]));
     }
-    // 링크: 빌드, 웹 플레이, 영상, SNS, 기타. https 주소만, 최대 5개.
+    // 링크: 빌드, 웹 플레이, 출시 페이지, 영상, SNS, 기타, 직접 입력. https 주소만, 최대 5개.
+    // 직접 입력(custom)일 때만 버튼 이름(label)을 적습니다.
     function link(l) {
-      return l is map && l.keys().hasOnly(['kind', 'url']) && l.keys().hasAll(['kind', 'url'])
-        && l.kind in ['build', 'play', 'video', 'sns', 'etc'] && text(l.url, 9, 500) && l.url.matches('https://[^ "<>]+');
+      return l.url.matches('https://[^ "<>]{1,492}')
+        && (l.kind == 'custom' ? l.size() == 3 && l.label.matches('.{1,20}') : l.size() == 2 && l.kind in ['build', 'play', 'release', 'video', 'sns', 'etc']);
     }
     function linkList(l) {
-      return l is list && l.size() <= 5
-        && (l.size() < 1 || link(l[0])) && (l.size() < 2 || link(l[1])) && (l.size() < 3 || link(l[2]))
-        && (l.size() < 4 || link(l[3])) && (l.size() < 5 || link(l[4]));
+      let n = l.size();
+      return l is list && n <= 5
+        && (n < 1 || link(l[0])) && (n < 2 || link(l[1])) && (n < 3 || link(l[2]))
+        && (n < 4 || link(l[3])) && (n < 5 || link(l[4]));
     }
     // 이미지: 최대 10장. 게임 문서에는 이미지 ID 순서와 대표 이미지, 목록용 작은 썸네일만 둡니다.
     function imageId(v) { return v is string && v.matches('[A-Za-z0-9]{8,30}'); }
-    function imageList(l) {
-      return l is list && l.size() <= 10
-        && (l.size() < 1 || imageId(l[0])) && (l.size() < 2 || imageId(l[1])) && (l.size() < 3 || imageId(l[2]))
-        && (l.size() < 4 || imageId(l[3])) && (l.size() < 5 || imageId(l[4])) && (l.size() < 6 || imageId(l[5]))
-        && (l.size() < 7 || imageId(l[6])) && (l.size() < 8 || imageId(l[7])) && (l.size() < 9 || imageId(l[8]))
-        && (l.size() < 10 || imageId(l[9]));
-    }
+    // 문자열 목록은 하나로 이어 붙여 한 번에 검사합니다.
+    function imageList(l) { return l is list && l.size() <= 10 && (l.size() == 0 || l.join(',').matches('[A-Za-z0-9]{8,30}(,[A-Za-z0-9]{8,30}){0,9}')); }
     function picture(v, max) { return v is string && v.size() <= max && v.matches('data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+'); }
-    // 분류. docs/js/config.js의 CATEGORIES와 같아야 합니다(빈 값은 분류 없음).
-    function categories() { return ['', '졸업작품', '캡스톤디자인', '수업 과제', '게임잼', '공모전', '개인 프로젝트']; }
+    // 출시 여부: 개발 중(dev) 또는 출시(released). 출시면 출시 플랫폼(스토어)을 1~8개 적습니다.
+    function storeList(l) { return l is list && l.size() <= 8 && (l.size() == 0 || l.join('|').matches('[^|]{1,30}([|][^|]{1,30}){0,7}')); }
+    function validRelease(d) {
+      let status = d.get('status', 'dev');
+      let stores = d.get('stores', []);
+      return status in ['dev', 'released'] && storeList(stores) && (status == 'released' ? stores.size() > 0 : stores.size() == 0);
+    }
     function validGame(d) {
-      return d.keys().hasOnly(['title', 'team', 'summary', 'description', 'genre', 'platform', 'year', 'category', 'links', 'images', 'coverId', 'cover', 'members',
+      return d.keys().hasOnly(['title', 'team', 'summary', 'description', 'genre', 'platform', 'year', 'status', 'stores', 'links', 'images', 'coverId', 'cover', 'members',
           'likeCount', 'commentCount', 'lastComment', 'hidden', 'featured', 'ownerId', 'ownerName', 'createdAt', 'updatedAt'])
-        && d.get('category', '') in categories()
+        && validRelease(d)
         && d.likeCount is int && d.commentCount is int && d.hidden is bool && d.featured is bool && d.get('lastComment', '') is string
         && crewList(d.get('members', [])) && linkList(d.get('links', [])) && imageList(d.get('images', []))
         && (d.get('coverId', '') == '' || d.get('coverId', '') in d.get('images', []))
@@ -112,9 +117,9 @@ service cloud.firestore {
       function changed() { return after().diff(before()).affectedKeys(); }
       // 내용 수정: 등록자나 관리자. 좋아요, 피드백 수, 숨김, 추천은 바꿀 수 없고 수정 시각이 기록됩니다.
       function edited() {
-        return member() && (before().ownerId == request.auth.uid || isAdmin()) && validGame(after())
-          && !changed().hasAny(['ownerId', 'ownerName', 'createdAt', 'likeCount', 'commentCount', 'lastComment', 'hidden', 'featured'])
-          && after().updatedAt == request.time;
+        return !changed().hasAny(['ownerId', 'ownerName', 'createdAt', 'likeCount', 'commentCount', 'lastComment', 'hidden', 'featured'])
+          && after().updatedAt == request.time
+          && member() && (before().ownerId == request.auth.uid || isAdmin()) && validGame(after());
       }
       // 관리자: 숨기기와 첫 화면 추천
       function moderated() { return isAdmin() && changed().hasOnly(['hidden', 'featured']) && after().hidden is bool && after().featured is bool; }
