@@ -1,11 +1,10 @@
 # 동의대학교 게임공학과 게임 쇼케이스
 
-학과 학생들이 만든 게임을 유튜브 영상과 빌드 링크로 소개하고, 가입한 사람이 피드백을 남기는 사이트입니다.
+학과 학생들이 만든 게임을 유튜브 영상과 빌드 링크로 소개하고, 피드백을 주고받는 사이트입니다. 활동하면 경험치와 코인이 쌓이고, 코인으로 아바타를 꾸밉니다.
 
 - 화면: GitHub Pages (`docs/` 폴더, 빌드 과정 없음)
-- 계정, 게임 목록, 댓글: Firebase Authentication, Cloud Firestore
-
-`docs/js/config.js`의 `FIREBASE`가 `null`이면 체험 모드로 동작하며, 데이터가 그 브라우저에만 저장됩니다.
+- 계정, 게임, 피드백, 프로필: Firebase Authentication, Cloud Firestore
+- 가입과 활동은 `@office.deu.ac.kr` 이메일로 가입하고 이메일 인증을 마친 회원만 할 수 있습니다.
 
 ## 1. Firebase 연결
 
@@ -13,7 +12,7 @@
 2. **Authentication**을 시작하고 로그인 방법에서 **이메일/비밀번호**를 켭니다.
 3. **Authentication > 설정 > 승인된 도메인**에 `yoosung.dev`를 추가합니다.
 4. **Firestore Database**를 프로덕션 모드로 만듭니다. 위치는 서울(`asia-northeast3`)을 권합니다.
-5. Firestore의 **규칙** 탭에 `firestore.rules` 내용을 전부 붙여 넣고 게시합니다.
+5. 보안 규칙을 게시합니다: `firebase deploy --only firestore:rules --project deu-game-showcase` (또는 Firestore의 **규칙** 탭에 `firestore.rules`를 붙여 넣고 게시)
 6. **프로젝트 설정 > 내 앱**에서 웹 앱을 추가하고, `firebaseConfig` 값을 `docs/js/config.js`의 `FIREBASE`에 넣습니다.
 
 `firebaseConfig`는 공개되어도 되는 값입니다. 데이터는 `firestore.rules`가 보호하므로 5번을 빠뜨리면 안 됩니다.
@@ -22,26 +21,47 @@
 
 저장소의 **Settings > Pages**에서 브랜치 `main`, 폴더 `/docs`를 선택합니다. 주소는 https://yoosung.dev/deu-game-showcase/ 입니다.
 
+## 레벨, 코인, 상점
+
+| 활동 | 경험치 | 코인 | 조건 |
+|---|---|---|---|
+| 가입(이메일 인증) | | 50 | 처음 한 번 |
+| 게임 등록 | 100 | 50 | 24시간에 한 번 |
+| 피드백 | 20 | 10 | 다른 사람 게임에 10자 이상, 게임마다 한 번 |
+
+레벨 L이 되려면 누적 경험치 `30 × L × (L − 1)`이 필요합니다(2레벨 60, 3레벨 180, 5레벨 600, 10레벨 2700).
+상점 아이템은 `docs/js/items.js`에, 그림은 `docs/js/art.js`에 있습니다.
+
+보상과 구매는 서버 함수 없이 보안 규칙이 검사합니다. 경험치와 코인은 같은 쓰기에서 새로 만든 보상 기록(`users/{uid}/rewards`)만큼만 늘릴 수 있고, 보상 기록은 활동마다 한 번만 만들어집니다. 그래서 **보상, 가격, 레벨 조건을 바꾸면 반드시 규칙도 함께 바꿔야 합니다.**
+
+```
+node tools/sync-rules.mjs                     # items.js 값을 firestore.rules에 옮겨 적기
+firebase deploy --only firestore:rules --project deu-game-showcase
+```
+
 ## 운영
 
 - **사이트 이름, 소개, 장르:** `docs/js/config.js`에서 바꿉니다. 브라우저 탭의 초기 제목은 `docs/index.html`에 있습니다.
-- **관리자:** 가입한 뒤 Authentication의 사용자 목록에서 UID를 복사하고, Firestore에 `admins` 컬렉션을 만들어 문서 ID를 그 UID로 둡니다. 관리자는 모든 게임과 댓글을 삭제할 수 있습니다.
-- **게임 등록용 학교 이메일:** `firestore.rules`의 `schoolEmail()`과 `docs/js/config.js`의 `SCHOOL_DOMAIN`을 함께 바꾸고, 규칙을 다시 게시합니다.
+- **관리자:** 가입한 뒤 Authentication의 사용자 목록에서 UID를 복사하고, Firestore에 `admins` 컬렉션을 만들어 문서 ID를 그 UID로 둡니다. 관리자는 모든 게임, 피드백, 프로필을 삭제할 수 있습니다.
+- **학교 이메일 주소:** `firestore.rules`의 `member()`와 `docs/js/config.js`의 `SCHOOL_DOMAIN`을 함께 바꾸고 규칙을 다시 게시합니다.
+- Firebase Authentication 자체는 다른 주소의 가입을 막지 못합니다. 그런 계정은 만들어져도 아무것도 쓸 수 없고, Authentication 사용자 목록에서 지우면 됩니다.
 
 ## 권한
 
 | 하는 일 | 필요한 조건 |
 |---|---|
-| 게임과 댓글 보기 | 없음 |
-| 댓글 쓰기 | 로그인 |
-| 게임 등록, 수정 | 학교 이메일로 가입하고 이메일 인증 (수정은 등록자만) |
+| 게임, 피드백, 프로필, 상점 보기 | 없음 |
+| 게임 등록, 피드백, 아이템 구매, 꾸미기 | `@office.deu.ac.kr`로 가입하고 이메일 인증 |
+| 게임 수정 | 등록자 |
 | 게임 삭제 | 등록자, 관리자 |
-| 댓글 삭제 | 작성자, 그 게임의 등록자, 관리자 |
+| 피드백 삭제 | 작성자, 그 게임의 등록자, 관리자 |
+| 프로필 삭제 | 본인(탈퇴), 관리자 |
 
 ## 개발
 
 ```
 python -m http.server 5178 --directory docs
+node test/items.test.mjs
 firebase emulators:exec --project demo-showcase "node test/rules.test.mjs"
 ```
 

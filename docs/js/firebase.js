@@ -1,5 +1,6 @@
-// 실제 서비스: Firebase 로그인(Auth)과 데이터베이스(Firestore)를 사용합니다.
-import { FIREBASE } from './config.js';
+// Firebase 로그인(Auth)과 데이터베이스(Firestore)를 사용합니다.
+import { FIREBASE, isSchool } from './config.js';
+import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import * as A from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import * as F from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
@@ -15,7 +16,7 @@ if (emulator) {
 auth.languageCode = 'ko';
 
 const MESSAGES = {
-  'auth/email-already-in-use': '이미 가입된 이메일입니다.',
+  'auth/email-already-in-use': '이미 가입된 이메일입니다. 로그인해 주세요.',
   'auth/invalid-email': '이메일 형식을 확인해 주세요.',
   'auth/weak-password': '비밀번호를 더 길게 정해 주세요.',
   'auth/invalid-credential': '이메일 또는 비밀번호가 맞지 않습니다.',
@@ -27,22 +28,65 @@ const MESSAGES = {
   'unavailable': '서버에 연결하지 못했습니다. 잠시 후 다시 해 주세요.',
 };
 const wrap = fn => async (...args) => {
-  try { return await fn(...args); } catch (e) { console.error(e); throw new Error(MESSAGES[e.code] || '문제가 생겼습니다. 잠시 후 다시 해 주세요.'); }
+  try { return await fn(...args); } catch (e) { console.error(e); throw new Error(e.friendly || MESSAGES[e.code] || '문제가 생겼습니다. 잠시 후 다시 해 주세요.'); }
 };
 
-let notify = () => {}, joining = false;
-async function emit() {
-  const u = auth.currentUser;
-  if (!u) return notify(null);
-  const admin = await F.getDoc(F.doc(db, 'admins', u.uid)).then(d => d.exists(), () => false);
-  if (auth.currentUser === u) notify({ uid: u.uid, name: u.displayName || '이름 없음', email: u.email, verified: u.emailVerified, admin });
-}
-const author = () => ({ uid: auth.currentUser.uid, name: auth.currentUser.displayName });
-const read = d => ({ ...d.data(), id: d.id, createdAt: d.data().createdAt?.toMillis() ?? Date.now() });
 const games = F.collection(db, 'games');
 const comments = gid => F.collection(db, 'games', gid, 'comments');
+const userRef = uid => F.doc(db, 'users', uid);
+const rewardRef = rid => F.doc(db, 'users', auth.currentUser.uid, 'rewards', rid);
+const millis = t => t?.toMillis?.() ?? null;
+const read = d => ({ ...d.data(), id: d.id, createdAt: millis(d.data().createdAt) ?? Date.now() });
+const toProfile = d => ({ xp: d.xp, coins: d.coins, owned: [...d.owned], look: { ...DEFAULT_LOOK, ...d.look }, gameAt: millis(d.gameAt) });
 
-export const demo = false;
+let notify = () => {}, joining = false, profile = null;
+
+// 처음 로그인한 회원에게는 프로필(레벨 1, 가입 축하 코인)을 만들어 줍니다.
+async function loadProfile(u) {
+  const ref = userRef(u.uid), d = await F.getDoc(ref);
+  if (d.exists()) return toProfile(d.data());
+  await F.setDoc(ref, { name: u.displayName, xp: 0, coins: REWARD.welcome, owned: [], look: { ...DEFAULT_LOOK }, last: '', gameAt: null, createdAt: F.serverTimestamp() });
+  return { xp: 0, coins: REWARD.welcome, owned: [], look: { ...DEFAULT_LOOK }, gameAt: null };
+}
+async function emit() {
+  const u = auth.currentUser;
+  if (!u) { profile = null; return notify(null); }
+  // 다른 탭에서 인증 링크를 눌렀을 수 있으니, 미인증 상태면 한 번 새로 확인합니다.
+  // 보안 규칙은 토큰에 적힌 인증 여부를 보므로, 토큰이 예전 상태면 새로 받습니다.
+  if (!u.emailVerified) await u.reload().catch(() => {});
+  if (u.emailVerified && !(await u.getIdTokenResult()).claims.email_verified) await u.getIdToken(true).catch(console.error);
+  const member = u.emailVerified && isSchool(u.email);
+  const [admin, prof] = await Promise.all([
+    F.getDoc(F.doc(db, 'admins', u.uid)).then(d => d.exists(), () => false),
+    member ? loadProfile(u).catch(e => { console.error(e); return null; }) : null,
+  ]);
+  if (auth.currentUser !== u) return;
+  profile = prof;
+  notify({ uid: u.uid, name: u.displayName || '이름 없음', email: u.email, verified: u.emailVerified, member, admin, profile });
+}
+
+// 보상을 받을 수 있으면 보상과 함께 저장하고, 규칙에 막히면 보상 없이 다시 저장합니다.
+function grant(batch, kind, rid, game, comment = '') {
+  const r = REWARD[kind];
+  batch.set(rewardRef(rid), { kind, game, comment, xp: r.xp, coins: r.coins, at: F.serverTimestamp() });
+  batch.update(userRef(auth.currentUser.uid), { xp: F.increment(r.xp), coins: F.increment(r.coins), last: rid, ...(kind === 'game' && { gameAt: F.serverTimestamp() }) });
+}
+async function save(write, kind, eligible) {
+  if (eligible) {
+    try {
+      await write(true);
+      const r = REWARD[kind], before = levelOf(profile.xp);
+      profile.xp += r.xp; profile.coins += r.coins;
+      if (kind === 'game') profile.gameAt = Date.now();
+      const after = levelOf(profile.xp);
+      return { ...r, levelUp: after > before ? after : 0 };
+    } catch (e) { if (e.code !== 'permission-denied') throw e; console.warn('보상 없이 다시 저장합니다.', e); }
+  }
+  await write(false);
+  return null;
+}
+export const gameRewardReadyAt = () => profile?.gameAt ? profile.gameAt + REWARD.gameCooldownHours * 3600e3 : 0;
+
 export function onUser(cb) { notify = cb; A.onAuthStateChanged(auth, () => { if (!joining) emit(); }); }
 export const signup = wrap(async (name, email, password) => {
   joining = true;
@@ -61,15 +105,24 @@ export const refresh = wrap(async () => { await auth.currentUser.reload(); await
 export const deleteAccount = wrap(async password => {
   const u = auth.currentUser;
   await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, password));
+  await F.deleteDoc(userRef(u.uid)).catch(console.error);
   await A.deleteUser(u);
 });
 
 export const listGames = wrap(async () => (await F.getDocs(F.query(games, F.orderBy('createdAt', 'desc')))).docs.map(read));
 export const getGame = wrap(async gid => { const d = await F.getDoc(F.doc(games, gid)); return d.exists() ? read(d) : null; });
+// 새 게임이면 { id, reward }를 돌려줍니다. reward는 받은 보상(없으면 null)입니다.
 export const saveGame = wrap(async (gid, data) => {
-  if (gid) { await F.updateDoc(F.doc(games, gid), data); return gid; }
-  const u = author();
-  return (await F.addDoc(games, { ...data, ownerId: u.uid, ownerName: u.name, createdAt: F.serverTimestamp() })).id;
+  if (gid) { await F.updateDoc(F.doc(games, gid), data); return { id: gid, reward: null }; }
+  const u = auth.currentUser, ref = F.doc(games);
+  const game = { ...data, ownerId: u.uid, ownerName: u.displayName, createdAt: F.serverTimestamp() };
+  const reward = await save(withReward => {
+    const b = F.writeBatch(db);
+    b.set(ref, game);
+    if (withReward) grant(b, 'game', `g_${ref.id}`, ref.id);
+    return b.commit();
+  }, 'game', profile && Date.now() >= gameRewardReadyAt());
+  return { id: ref.id, reward };
 });
 export const deleteGame = wrap(async gid => {
   const { docs } = await F.getDocs(comments(gid)); // 하위 댓글은 자동으로 지워지지 않아서 먼저 지웁니다.
@@ -81,8 +134,40 @@ export const deleteGame = wrap(async gid => {
   await F.deleteDoc(F.doc(games, gid));
 });
 export const listComments = wrap(async gid => (await F.getDocs(F.query(comments(gid), F.orderBy('createdAt', 'desc')))).docs.map(read));
-export const addComment = wrap(async (gid, text) => {
-  const u = author();
-  await F.addDoc(comments(gid), { text, authorId: u.uid, authorName: u.name, createdAt: F.serverTimestamp() });
+// 받은 보상을 돌려줍니다(없으면 null).
+export const addComment = wrap(async (game, text) => {
+  const u = auth.currentUser, ref = F.doc(comments(game.id)), rid = `c_${game.id}`;
+  const comment = { text, authorId: u.uid, authorName: u.displayName, createdAt: F.serverTimestamp() };
+  const eligible = profile && game.ownerId !== u.uid && text.length >= REWARD.feedbackMin
+    && !(await F.getDoc(rewardRef(rid)).then(d => d.exists(), () => true));
+  return save(withReward => {
+    const b = F.writeBatch(db);
+    b.set(ref, comment);
+    if (withReward) grant(b, 'feedback', rid, game.id, ref.id);
+    return b.commit();
+  }, 'feedback', eligible);
 });
 export const deleteComment = wrap((gid, cid) => F.deleteDoc(F.doc(comments(gid), cid)));
+// 이 게임에서 피드백 보상을 이미 받았는지
+export const feedbackRewarded = async gid => !profile || F.getDoc(rewardRef(`c_${gid}`)).then(d => d.exists(), () => false);
+
+// 여러 회원의 공개 프로필(레벨, 아바타)을 한 번에 가져옵니다.
+export const getProfiles = wrap(async uids => {
+  const list = [...new Set(uids)];
+  const docs = await Promise.all(list.map(uid => F.getDoc(userRef(uid)).catch(() => null)));
+  return Object.fromEntries(docs.filter(d => d?.exists()).map(d => [d.id, toProfile(d.data())]));
+});
+export const buyItem = wrap(async id => {
+  const item = itemById(id);
+  if (!item || !profile) throw new Error('살 수 없는 아이템입니다.');
+  if (profile.owned.includes(id)) throw new Error('이미 가진 아이템입니다.');
+  if (profile.coins < item.price) throw new Error('코인이 모자랍니다.');
+  if (levelOf(profile.xp) < item.level) throw new Error(`Lv.${item.level}부터 살 수 있습니다.`);
+  await F.updateDoc(userRef(auth.currentUser.uid), { coins: F.increment(-item.price), owned: F.arrayUnion(id) });
+  profile.coins -= item.price; profile.owned.push(id);
+});
+export const saveLook = wrap(async look => {
+  const next = { ...DEFAULT_LOOK, ...look };
+  await F.updateDoc(userRef(auth.currentUser.uid), { look: next });
+  profile.look = next;
+});

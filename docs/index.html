@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>동의대학교 게임공학과</title>
 <meta name="description" content="동의대학교 게임공학과 학생들이 만든 게임을 영상으로 보고, 플레이하고, 피드백을 남기는 사이트">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23ffcb1f'/%3E%3Cpath d='M2 1h1v1h2V1h1v1h1v4H6v1H5V6H3v1H2V6H1V2h1z' fill='%232a1230'/%3E%3Cpath d='M2 3h1v1H2zM5 3h1v1H5z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23fff'/%3E%3Cpath d='M2 1h1v1h2V1h1v1h1v4H6v1H5V6H3v1H2V6H1V2h1z' fill='%23111'/%3E%3Cpath d='M2 3h1v1H2zM5 3h1v1H5z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gasoek+One&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gasoek+One&family=IBM+Plex+Mono:wght@600&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<div class="demo" id="demo" hidden>체험 모드입니다. 가입, 게임, 댓글이 이 브라우저에만 저장되고 목록의 게임은 예시입니다.</div>
 <header><div class="in"><a class="logo" href="#/" id="logo"></a><nav id="nav" aria-label="메뉴"></nav></div></header>
 <main id="main" tabindex="-1"><p class="band">불러오는 중입니다.</p></main>
 <footer><div class="in"><span id="foot"></span><a href="#/privacy">개인정보 안내</a></div></footer>
-<dialog id="ask"><p></p><div class="row"><button class="btn" value="no">취소</button><button class="btn bad" value="yes">삭제</button></div></dialog>
+<dialog id="ask"><p></p><div class="row"><button class="btn" value="no">취소</button><button class="btn main" value="yes" id="ask-yes">삭제</button></div></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <noscript>이 사이트를 보려면 자바스크립트를 켜 주세요.</noscript>
 <script type="module" src="js/app.js"></script>
 </body>

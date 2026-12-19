@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/items.test.mjs && firebase emulators:exec --project demo-showcase \"node test/rules.test.mjs\"",
+    "sync-rules": "node tools/sync-rules.mjs"
+  }
+}

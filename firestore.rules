@@ -4,10 +4,12 @@ service cloud.firestore {
     function signedIn() { return request.auth != null && request.auth.token.get('name', '').size() > 0 && request.auth.token.name.size() <= 20; }
     function isAdmin() { return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
 
-    // 게임은 학교 이메일(deu.ac.kr과 office.deu.ac.kr 같은 하위 주소)로만 등록할 수 있습니다.
+    // 회원: @office.deu.ac.kr 이메일로 가입하고 이메일 인증까지 마친 사람. 글쓰기는 모두 회원만 할 수 있습니다.
     // 바꿀 때는 docs/js/config.js의 SCHOOL_DOMAIN도 함께 바꾸세요.
-    function schoolEmail() { return request.auth.token.get('email', '').lower().matches('[^@]+@([a-z0-9-]+[.])*deu[.]ac[.]kr'); }
-    function canPost() { return signedIn() && request.auth.token.email_verified == true && schoolEmail(); }
+    function member() {
+      return signedIn() && request.auth.token.email_verified == true
+        && request.auth.token.get('email', '').lower().matches('[^@]+@office[.]deu[.]ac[.]kr');
+    }
 
     function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     function validGame(d) {
@@ -19,26 +21,154 @@ service cloud.firestore {
         && text(d.buildUrl, 0, 500) && d.buildUrl.matches('(https://.+)?');
     }
 
+    // <items>
+    // 자동 생성: node tools/sync-rules.mjs가 docs/js/items.js에서 만듭니다. 직접 고치지 마세요.
+    function reward() { return {'game': {'xp': 100, 'coins': 50}, 'feedback': {'xp': 20, 'coins': 10}}; }
+    function welcomeCoins() { return 50; }
+    function feedbackMin() { return 10; }
+    function gameCooldown() { return duration.value(24, 'h'); }
+    function skinCount() { return 4; }
+    function hairCount() { return 5; }
+    // p: 가격, x: 필요한 누적 경험치(레벨), s: 착용 위치
+    function items() {
+      return {
+        'hat_cap': {'p': 30, 'x': 0, 's': 'hat'},
+        'hat_beanie': {'p': 40, 'x': 0, 's': 'hat'},
+        'hat_cat': {'p': 60, 'x': 60, 's': 'hat'},
+        'hat_headset': {'p': 80, 'x': 180, 's': 'hat'},
+        'hat_wizard': {'p': 150, 'x': 600, 's': 'hat'},
+        'hat_crown': {'p': 300, 'x': 1680, 's': 'hat'},
+        'face_blush': {'p': 20, 'x': 0, 's': 'face'},
+        'face_glasses': {'p': 30, 'x': 0, 's': 'face'},
+        'face_mask': {'p': 40, 'x': 0, 's': 'face'},
+        'face_shades': {'p': 60, 'x': 60, 's': 'face'},
+        'face_vr': {'p': 120, 'x': 360, 's': 'face'},
+        'top_tee': {'p': 40, 'x': 0, 's': 'top'},
+        'top_hoodie': {'p': 50, 'x': 0, 's': 'top'},
+        'top_jacket': {'p': 100, 'x': 180, 's': 'top'},
+        'top_suit': {'p': 150, 'x': 600, 's': 'top'},
+        'top_armor': {'p': 200, 'x': 900, 's': 'top'},
+        'top_cape': {'p': 250, 'x': 1260, 's': 'top'},
+        'hand_mug': {'p': 30, 'x': 0, 's': 'hand'},
+        'hand_pad': {'p': 40, 'x': 0, 's': 'hand'},
+        'hand_tablet': {'p': 60, 'x': 60, 's': 'hand'},
+        'hand_sword': {'p': 90, 'x': 180, 's': 'hand'},
+        'hand_trophy': {'p': 400, 'x': 2700, 's': 'hand'},
+        'bg_dots': {'p': 30, 'x': 0, 's': 'bg'},
+        'bg_stripes': {'p': 30, 'x': 0, 's': 'bg'},
+        'bg_grid': {'p': 40, 'x': 60, 's': 'bg'},
+        'bg_stars': {'p': 80, 'x': 180, 's': 'bg'},
+        'bg_code': {'p': 100, 'x': 360, 's': 'bg'},
+        'bg_spot': {'p': 200, 'x': 900, 's': 'bg'}
+      };
+    }
+    // </items>
+
     match /games/{gameId} {
       allow read: if true;
-      allow create: if canPost() && validGame(request.resource.data)
+      allow create: if member() && validGame(request.resource.data)
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerName == request.auth.token.name
         && request.resource.data.createdAt == request.time;
-      allow update: if canPost() && resource.data.ownerId == request.auth.uid && validGame(request.resource.data)
+      allow update: if member() && resource.data.ownerId == request.auth.uid && validGame(request.resource.data)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'ownerName', 'createdAt']);
       allow delete: if request.auth != null && (resource.data.ownerId == request.auth.uid || isAdmin());
 
       match /comments/{commentId} {
         function game() { return get(/databases/$(database)/documents/games/$(gameId)).data; }
         allow read: if true;
-        allow create: if signedIn() && exists(/databases/$(database)/documents/games/$(gameId))
+        allow create: if member() && exists(/databases/$(database)/documents/games/$(gameId))
           && request.resource.data.keys().hasOnly(['text', 'authorId', 'authorName', 'createdAt'])
           && text(request.resource.data.text, 1, 1000)
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.authorName == request.auth.token.name
           && request.resource.data.createdAt == request.time;
         allow delete: if request.auth != null && (resource.data.authorId == request.auth.uid || game().ownerId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // 회원 프로필: 레벨(경험치), 코인, 산 아이템, 아바타. 누구나 볼 수 있고 이메일은 들어가지 않습니다.
+    match /users/{uid} {
+      function before() { return resource.data; }
+      function after() { return request.resource.data; }
+      function changed() { return after().diff(before()).affectedKeys(); }
+      function rewardAt(rid) { return /databases/$(database)/documents/users/$(uid)/rewards/$(rid); }
+
+      function wears(look, owned, slot) { return look[slot] == '' || (look[slot] in owned && items()[look[slot]].s == slot); }
+      function validLook(look, owned) {
+        return look is map
+          && look.keys().hasOnly(['skin', 'hair', 'hat', 'face', 'top', 'hand', 'bg'])
+          && look.keys().hasAll(['skin', 'hair', 'hat', 'face', 'top', 'hand', 'bg'])
+          && look.skin is int && look.skin >= 0 && look.skin < skinCount()
+          && look.hair is int && look.hair >= 0 && look.hair < hairCount()
+          && wears(look, owned, 'hat') && wears(look, owned, 'face') && wears(look, owned, 'top')
+          && wears(look, owned, 'hand') && wears(look, owned, 'bg');
+      }
+
+      // 활동 보상: 같은 쓰기에서 새로 만든 보상 기록(rewards)에 적힌 만큼만 경험치와 코인이 늘어납니다.
+      function rewarded() {
+        let r = getAfter(rewardAt(after().last)).data;
+        return changed().hasOnly(['xp', 'coins', 'last', 'gameAt'])
+          && !exists(rewardAt(after().last))
+          && after().xp == before().xp + r.xp
+          && after().coins == before().coins + r.coins
+          && (r.kind == 'game' || !changed().hasAny(['gameAt']));
+      }
+      // 상점: 아이템 하나를 정해진 가격에 삽니다. 레벨이 모자라거나 코인이 모자라면 살 수 없습니다.
+      function bought() {
+        let added = after().owned.removeAll(before().owned);
+        let item = items()[added[0]];
+        return changed().hasOnly(['coins', 'owned'])
+          && added.size() == 1
+          && after().owned.size() == before().owned.size() + 1
+          && after().owned.hasAll(before().owned)
+          && after().coins == before().coins - item.p
+          && after().coins >= 0
+          && before().xp >= item.x;
+      }
+      // 꾸미기: 가진 아이템만 맞는 자리에 입습니다.
+      function dressed() { return changed().hasOnly(['look']) && validLook(after().look, after().owned); }
+
+      allow read: if true;
+      allow create: if member() && request.auth.uid == uid
+        && after().keys().hasOnly(['name', 'xp', 'coins', 'owned', 'look', 'last', 'gameAt', 'createdAt'])
+        && after().keys().hasAll(['name', 'xp', 'coins', 'owned', 'look', 'last', 'gameAt', 'createdAt'])
+        && after().name == request.auth.token.name
+        && after().xp == 0 && after().coins == welcomeCoins() && after().owned == []
+        && after().last == '' && after().gameAt == null && after().createdAt == request.time
+        && validLook(after().look, []);
+      allow update: if member() && request.auth.uid == uid && (rewarded() || bought() || dressed());
+      allow delete: if (request.auth != null && request.auth.uid == uid) || isAdmin();
+
+      // 보상 기록: 활동 하나에 한 번만 생기고, 고치거나 지울 수 없습니다.
+      //   g_<게임ID>: 게임 등록 (정해진 시간에 한 번)
+      //   c_<게임ID>: 다른 사람 게임에 남긴 피드백 (게임마다 한 번)
+      match /rewards/{rid} {
+        function profile() { return /databases/$(database)/documents/users/$(uid); }
+        function gameAfter(gid) { return getAfter(/databases/$(database)/documents/games/$(gid)).data; }
+        function basic(d, kind) {
+          return d.keys().hasOnly(['kind', 'game', 'comment', 'xp', 'coins', 'at'])
+            && d.keys().hasAll(['kind', 'game', 'comment', 'xp', 'coins', 'at'])
+            && d.kind == kind && d.xp == reward()[kind].xp && d.coins == reward()[kind].coins
+            && d.at == request.time
+            && getAfter(profile()).data.last == rid;
+        }
+        function forGame(d) {
+          let was = get(profile()).data;
+          return basic(d, 'game') && rid == 'g_' + d.game && d.comment == ''
+            && gameAfter(d.game).ownerId == uid
+            && (was.gameAt == null || request.time > was.gameAt + gameCooldown())
+            && getAfter(profile()).data.gameAt == request.time;
+        }
+        function forFeedback(d) {
+          let c = getAfter(/databases/$(database)/documents/games/$(d.game)/comments/$(d.comment)).data;
+          return basic(d, 'feedback') && rid == 'c_' + d.game
+            && c.authorId == uid && c.text.size() >= feedbackMin()
+            && gameAfter(d.game).ownerId != uid;
+        }
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create: if member() && request.auth.uid == uid
+          && (forGame(request.resource.data) || forFeedback(request.resource.data));
       }
     }
 
