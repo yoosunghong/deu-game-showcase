@@ -1,6 +1,6 @@
-import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS } from './config.js?v=d1310425dd';
-import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=d1310425dd';
-import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=d1310425dd';
+import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS } from './config.js?v=ed21ec9875';
+import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=ed21ec9875';
+import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=ed21ec9875';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -327,11 +327,12 @@ function verify(t, _, p) {
   if (!user) return go(`/login?next=${here()}`);
   if (!isSchool(user.email)) return schoolOnly();
   if (user.verified) return go(p?.get('next') ? next(p) : '/me');
-  sheet('이메일 인증', `<p>${esc(user.email)}로 인증 메일을 보냈습니다. 메일의 링크를 누른 뒤 아래 버튼을 눌러 주세요. 메일이 없으면 스팸함도 확인해 주세요.</p>
+  sheet('이메일 인증', `<p>${esc(user.email)}로 인증 메일을 보냈습니다. 메일의 링크를 누른 뒤 아래 버튼을 눌러 주세요. 메일이 오기까지 몇 분 걸릴 수 있습니다.</p>
+  <div class="tip" role="note"><b>메일이 보이지 않나요?</b><ul><li>스팸 메일함(Outlook에서는 <b>정크 메일</b> 폴더)을 확인해 주세요.</li><li>Outlook 받은편지함의 <b>기타</b> 탭도 확인해 주세요.</li><li>보낸 사람은 noreply@deu-game-showcase.firebaseapp.com입니다. 메일함에서 deu-game-showcase로 검색해 보세요.</li><li>정크 메일 폴더에 있었다면 '정크 메일 아님'을 눌러 주세요. 다음 메일부터 받은편지함으로 옵니다.</li></ul></div>
   <p>인증을 마치면 게임 등록, 피드백, 상점을 모두 쓸 수 있고 가입 축하 코인 ${REWARD.welcome}개를 받습니다.</p>
   <div class="row"><button class="btn main" id="ok">인증했어요</button><button class="btn" id="again">메일 다시 보내기</button></div><p id="msg" role="status"></p>`);
   onClick('#ok', async () => { await api.refresh(); if (!user.verified) $('#msg').textContent = '아직 인증되지 않았습니다. 메일의 링크를 눌렀는지 확인해 주세요.'; });
-  onClick('#again', async () => { await api.sendVerify(); $('#msg').textContent = '인증 메일을 다시 보냈습니다.'; });
+  onClick('#again', async () => { await api.sendVerify(); $('#msg').textContent = '인증 메일을 다시 보냈습니다. 몇 분 뒤에도 없으면 정크 메일 폴더를 확인해 주세요.'; });
 }
 
 const passInput = (id, mode) => `<label>비밀번호${mode === 'new' ? '<small>8자 이상</small>' : ''}<input id="${id}" name="password" type="password" required ${mode === 'new' ? 'minlength="8" autocomplete="new-password"' : 'autocomplete="current-password"'}></label>`;
@@ -359,7 +360,7 @@ function join(t, _, p) {
 }
 function reset() {
   sheet('비밀번호 재설정', `<form id="rf"><label>가입한 이메일<input id="r-email" name="email" type="email" required autocomplete="email"></label><p class="err" role="alert"></p><button class="btn main">재설정 메일 받기</button></form><p id="msg" role="status"></p>`);
-  onSubmit($('#rf'), async d => { await api.resetPassword(d.email); $('#msg').textContent = '가입된 이메일이라면 재설정 메일이 도착합니다. 스팸함도 확인해 주세요.'; });
+  onSubmit($('#rf'), async d => { await api.resetPassword(d.email); $('#msg').textContent = '가입된 이메일이라면 재설정 메일이 도착합니다. 보이지 않으면 스팸 메일함(Outlook에서는 정크 메일 폴더)을 확인해 주세요.'; });
 }
 
 const levelBox = p => {
@@ -467,6 +468,6 @@ async function route() {
 addEventListener('hashchange', () => { scrollTo(0, 0); main.focus({ preventScroll: true }); route(); });
 
 try {
-  api = await import('./firebase.js?v=d1310425dd');
+  api = await import('./firebase.js?v=ed21ec9875');
   api.onUser(u => { user = u; route(); });
 } catch (e) { console.error(e); show('오류', '<p class="band">서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); }

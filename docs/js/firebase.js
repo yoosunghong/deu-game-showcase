@@ -1,6 +1,6 @@
 // Firebase 로그인(Auth)과 데이터베이스(Firestore)를 사용합니다.
-import { FIREBASE, isSchool } from './config.js?v=d1310425dd';
-import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=d1310425dd';
+import { FIREBASE, isSchool } from './config.js?v=ed21ec9875';
+import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=ed21ec9875';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import * as A from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import * as F from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
