@@ -1,10 +1,28 @@
 // 그림: 게임 표지, 첫 화면 오락기, 아바타. 모두 픽셀 그림입니다.
-import { SKINS, DEFAULT_LOOK } from './items.js?v=520de25a6a';
+import { SKINS, DEFAULT_LOOK } from './items.js?v=d1310425dd';
 
-// 영상이 없는 게임의 표지: 제목으로 만든 좌우 대칭 픽셀 캐릭터
+const https = url => { try { const u = new URL(String(url).trim()); return u.protocol === 'https:' ? u : null; } catch { return null; } };
+// 유튜브 주소(일반, 단축, 쇼츠, 라이브, 임베드)에서 영상 ID만 꺼냅니다.
+export function youtubeId(url) {
+  const u = https(url);
+  if (!u) return null;
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  const path = u.pathname.split('/').filter(Boolean);
+  let id = null;
+  if (host === 'youtu.be') id = path[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') id = ['shorts', 'embed', 'live'].includes(path[0]) ? path[1] : u.searchParams.get('v');
+  return /^[\w-]{11}$/.test(id || '') ? id : null;
+}
+// 게임 링크 중 첫 유튜브 영상
+export const videoOf = g => (g.links || []).map(l => youtubeId(l.url)).find(Boolean) || '';
+export const isPicture = v => typeof v === 'string' && /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(v);
+
+// 표지: 대표 이미지, 없으면 유튜브 썸네일, 그것도 없으면 제목으로 만든 좌우 대칭 픽셀 캐릭터
 const PAIRS = [['#1670c0', '#fff'], ['#d9f1ff', '#0d2b45'], ['#0d2b45', '#7cc4f5'], ['#7cc4f5', '#0d2b45'], ['#ffffff', '#1670c0'], ['#3fa9f5', '#e8f5ff']];
 export function cover(g) {
-  if (/^[\w-]{11}$/.test(g.youtubeId)) return `<div class="cover"><img src="https://i.ytimg.com/vi/${g.youtubeId}/hqdefault.jpg" alt="" loading="lazy"></div>`;
+  if (isPicture(g.cover)) return `<div class="cover"><img src="${g.cover}" alt="" loading="lazy"></div>`;
+  const yt = videoOf(g);
+  if (yt) return `<div class="cover"><img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy"></div>`;
   let h = 2166136261;
   for (const c of g.title) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0;
   const [bg, fg] = PAIRS[h % PAIRS.length];

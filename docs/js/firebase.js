@@ -1,6 +1,6 @@
 // Firebase 로그인(Auth)과 데이터베이스(Firestore)를 사용합니다.
-import { FIREBASE, isSchool } from './config.js?v=520de25a6a';
-import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=520de25a6a';
+import { FIREBASE, isSchool } from './config.js?v=d1310425dd';
+import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=d1310425dd';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import * as A from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import * as F from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
@@ -37,6 +37,13 @@ const userRef = uid => F.doc(db, 'users', uid);
 const rewardRef = rid => F.doc(db, 'users', auth.currentUser.uid, 'rewards', rid);
 const millis = t => t?.toMillis?.() ?? null;
 const read = d => ({ ...d.data(), id: d.id, createdAt: millis(d.data().createdAt) ?? Date.now() });
+// 예전 형식(youtubeId, buildUrl 한 개씩)으로 저장된 게임도 링크 목록으로 읽습니다.
+const readGame = d => {
+  const g = read(d);
+  if (!g.links) g.links = [g.buildUrl && { kind: 'build', url: g.buildUrl }, g.youtubeId && { kind: 'video', url: `https://youtu.be/${g.youtubeId}` }].filter(Boolean);
+  delete g.buildUrl; delete g.youtubeId;
+  return g;
+};
 const toProfile = d => ({ xp: d.xp, coins: d.coins, owned: [...d.owned], look: { ...DEFAULT_LOOK, ...d.look }, gameAt: millis(d.gameAt) });
 
 let notify = () => {}, joining = false, profile = null;
@@ -109,42 +116,58 @@ export const deleteAccount = wrap(async password => {
   await A.deleteUser(u);
 });
 
-export const listGames = wrap(async () => (await F.getDocs(F.query(games, F.orderBy('createdAt', 'desc')))).docs.map(read));
-export const getGame = wrap(async gid => { const d = await F.getDoc(F.doc(games, gid)); return d.exists() ? read(d) : null; });
+export const listGames = wrap(async () => (await F.getDocs(F.query(games, F.orderBy('createdAt', 'desc')))).docs.map(readGame));
+export const getGame = wrap(async gid => { const d = await F.getDoc(F.doc(games, gid)); return d.exists() ? readGame(d) : null; });
 // 팀원 연락처는 학교 메일 인증 회원만 볼 수 있도록 games/{id}/private/contacts에 따로 둡니다.
 const contactsRef = gid => F.doc(db, 'games', gid, 'private', 'contacts');
 // 팀원 순서대로 연락처 목록. 볼 수 없거나 없으면 빈 목록입니다.
 export const getContacts = async gid => F.getDoc(contactsRef(gid)).then(d => d.exists() ? d.data().list : [], () => []);
+// 게임 이미지 원본은 games/{id}/images/{imageId}에 한 장씩 둡니다. 게임 문서의 images 순서대로 돌려줍니다.
+const imagesOf = gid => F.collection(db, 'games', gid, 'images');
+export const listImages = wrap(async (gid, ids = []) => {
+  if (!ids.length) return [];
+  const { docs } = await F.getDocs(imagesOf(gid));
+  const byId = Object.fromEntries(docs.map(d => [d.id, d.data().data]));
+  return ids.filter(i => byId[i]).map(id => ({ id, src: byId[id] }));
+});
+export const newImageId = () => F.doc(imagesOf('x')).id;
 // 새 게임이면 { id, reward }를 돌려줍니다. reward는 받은 보상(없으면 null)입니다.
 // contacts는 data.members와 같은 순서, 같은 개수의 연락처 목록입니다.
-export const saveGame = wrap(async (gid, data, contacts = []) => {
+// pics: { add: [{ id, data }], remove: [id] }. 게임 문서를 먼저 저장한 뒤 한 장씩 올려서, 중간에 끊겨도 게임은 남습니다.
+export const saveGame = wrap(async (gid, data, contacts = [], pics = { add: [], remove: [] }, progress = () => {}) => {
   const ref = gid ? F.doc(games, gid) : F.doc(games);
   const putContacts = b => {
     if (contacts.some(Boolean)) b.set(contactsRef(ref.id), { list: contacts });
     else if (gid) b.delete(contactsRef(ref.id));
   };
+  let reward = null;
   if (gid) {
     const b = F.writeBatch(db);
-    b.update(ref, data); putContacts(b);
+    b.update(ref, { ...data, youtubeId: F.deleteField(), buildUrl: F.deleteField() }); putContacts(b);
     await b.commit();
-    return { id: gid, reward: null };
+  } else {
+    const u = auth.currentUser;
+    const game = { ...data, ownerId: u.uid, ownerName: u.displayName, createdAt: F.serverTimestamp() };
+    reward = await save(withReward => {
+      const b = F.writeBatch(db);
+      b.set(ref, game); putContacts(b);
+      if (withReward) grant(b, 'game', `g_${ref.id}`, ref.id);
+      return b.commit();
+    }, 'game', profile && Date.now() >= gameRewardReadyAt());
   }
-  const u = auth.currentUser;
-  const game = { ...data, ownerId: u.uid, ownerName: u.displayName, createdAt: F.serverTimestamp() };
-  const reward = await save(withReward => {
-    const b = F.writeBatch(db);
-    b.set(ref, game); putContacts(b);
-    if (withReward) grant(b, 'game', `g_${ref.id}`, ref.id);
-    return b.commit();
-  }, 'game', profile && Date.now() >= gameRewardReadyAt());
+  let done = 0;
+  for (const p of pics.add) { progress(done, pics.add.length); await F.setDoc(F.doc(imagesOf(ref.id), p.id), { data: p.data }); done++; }
+  progress(done, pics.add.length);
+  for (const id of pics.remove) await F.deleteDoc(F.doc(imagesOf(ref.id), id)).catch(() => {});
   return { id: ref.id, reward };
 });
 export const deleteGame = wrap(async gid => {
-  const { docs } = await F.getDocs(comments(gid)); // 하위 문서는 자동으로 지워지지 않아서 먼저 지웁니다.
-  const refs = [contactsRef(gid), ...docs.map(d => d.ref)];
-  for (let i = 0; i < refs.length; i += 400) {
+  // 하위 문서는 자동으로 지워지지 않아서 먼저 지웁니다.
+  const [{ docs }, pics] = await Promise.all([F.getDocs(comments(gid)), F.getDocs(imagesOf(gid))]);
+  const refs = [contactsRef(gid), ...pics.docs.map(d => d.ref), ...docs.map(d => d.ref)];
+  for (let i = 0; i < refs.length; i += 20) { // 이미지가 커서 한 번에 조금씩 지웁니다.
     const batch = F.writeBatch(db);
-    refs.slice(i, i + 400).forEach(r => batch.delete(r));
+    refs.slice(i, i + 20).forEach(r => batch.delete(r));
     await batch.commit();
   }
   await F.deleteDoc(F.doc(games, gid));

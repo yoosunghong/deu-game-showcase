@@ -1,6 +1,6 @@
-import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS } from './config.js?v=520de25a6a';
-import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=520de25a6a';
-import { cover, arcade, avatar } from './art.js?v=520de25a6a';
+import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS } from './config.js?v=d1310425dd';
+import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=d1310425dd';
+import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=d1310425dd';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -9,18 +9,6 @@ const date = ms => new Date(ms).toLocaleDateString('ko-KR', { year: 'numeric', m
 const https = url => { try { const u = new URL(url); return u.protocol === 'https:' ? u : null; } catch { return null; } };
 // 받침이 있으면 '을', 없으면 '를'
 const eul = word => { const c = word.charCodeAt(word.length - 1) - 0xac00; return c >= 0 && c < 11172 ? (c % 28 ? '을' : '를') : '을(를)'; };
-
-// 유튜브 주소(일반, 단축, 쇼츠, 라이브, 임베드)에서 영상 ID만 꺼냅니다.
-export function youtubeId(url) {
-  const u = https(url.trim());
-  if (!u) return null;
-  const host = u.hostname.replace(/^(www|m|music)\./, '');
-  const path = u.pathname.split('/').filter(Boolean);
-  let id = null;
-  if (host === 'youtu.be') id = path[0];
-  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') id = ['shorts', 'embed', 'live'].includes(path[0]) ? path[1] : u.searchParams.get('v');
-  return /^[\w-]{11}$/.test(id || '') ? id : null;
-}
 
 $('#logo').textContent = $('#foot').textContent = document.title = SITE.name;
 
@@ -97,6 +85,45 @@ const isPhone = c => /^[0-9+() -]{7,20}$/.test(c);
 const contactLink = c => isEmail(c) ? `<a href="mailto:${esc(c)}">${esc(c)}</a>` : isPhone(c) ? `<a href="tel:${esc(c.replace(/[^0-9+]/g, ''))}">${esc(c)}</a>` : '';
 const crewRow = (m = {}, c = '') => `<li class="crew-row"><input data-f="role" aria-label="역할" placeholder="역할" maxlength="20" list="roles" value="${esc(m.role)}"><input data-f="name" aria-label="닉네임" placeholder="닉네임" maxlength="20" value="${esc(m.name)}"><input data-f="contact" aria-label="연락처" placeholder="전화번호 또는 이메일 (선택)" maxlength="100" value="${esc(c)}"><button type="button" class="text" data-x>빼기</button></li>`;
 
+// 링크: 기본 2칸, 최대 5개
+const MAX_LINKS = 5;
+const KINDS = { build: '빌드 다운로드', play: '웹에서 플레이', video: '영상', sns: 'SNS', etc: '기타' };
+const linkRow = (l = {}) => `<li class="link-row"><select data-f="kind" aria-label="링크 종류">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${k === l.kind ? ' selected' : ''}>${v}</option>`).join('')}</select><input data-f="url" type="url" aria-label="주소" placeholder="https://..." maxlength="500" value="${esc(l.url)}"><button type="button" class="text" data-x>빼기</button></li>`;
+const linkLabel = (l, host) => l.kind === 'sns' ? `SNS (${host})` : l.kind === 'etc' ? host : KINDS[l.kind];
+
+// 이미지: 최대 10장. 원본은 긴 변 1600px 이하 약 500KB, 목록 썸네일은 480x270으로 줄여 저장합니다.
+const MAX_PICS = 10;
+const toImage = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('이미지를 읽지 못했습니다. JPG, PNG, WebP 파일인지 확인해 주세요.')); i.src = src; });
+const encode = (canvas, max) => {
+  for (const type of ['image/webp', 'image/jpeg']) for (const q of [.86, .78, .7, .6, .5]) {
+    const url = canvas.toDataURL(type, q);
+    if (url.startsWith(`data:${type}`) && url.length <= max) return url;
+  }
+  return null;
+};
+async function shrink(img, long, max) {
+  for (let side = long; side >= 400; side = Math.round(side * .8)) {
+    const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const url = encode(c, max);
+    if (url) return url;
+  }
+  throw new Error('이미지가 너무 큽니다. 다른 이미지를 골라 주세요.');
+}
+async function thumb(src) {
+  const img = await toImage(src), c = document.createElement('canvas');
+  c.width = 480; c.height = 270;
+  const k = Math.max(480 / img.naturalWidth, 270 / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 480, 270);
+  x.drawImage(img, (480 - w) / 2, (270 - h) / 2, w, h);
+  const url = encode(c, 78000);
+  if (!url) throw new Error('대표 이미지 썸네일을 만들지 못했습니다.');
+  return url;
+}
+const readFile = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(f); });
+
 const card = g => `<li><a class="game" href="#/game/${esc(g.id)}">${cover(g)}<h3>${esc(g.title)}</h3><p>${esc(g.summary)}</p><p class="meta">${esc([g.team, g.genre, g.year].join(', '))}</p></a></li>`;
 
 const perks = () => `<ul class="perks">
@@ -130,8 +157,8 @@ async function detail(t, id) {
   const g = await api.getGame(id);
   if (t !== turn) return;
   if (!g) return missing();
-  const build = https(g.buildUrl);
-  const verb = g.platform === '웹 브라우저' ? '플레이하기' : '빌드 다운로드';
+  const links = (g.links || []).map(l => ({ ...l, u: https(l.url) })).filter(l => l.u);
+  const yt = videoOf(g), pics = g.images || [];
   const mine = user?.uid === g.ownerId;
   const talk = !user ? `<p><a class="btn main" href="#/login?next=${here()}">로그인하고 피드백 남기기</a></p>`
     : !isMember() ? `<p>피드백은 학교 이메일 인증을 마친 회원만 남길 수 있습니다. <a href="#/verify?next=${here()}">인증하러 가기</a></p>`
@@ -139,16 +166,31 @@ async function detail(t, id) {
       <p class="note" id="hint">${mine ? '내 게임에 남긴 피드백에는 보상이 없습니다.' : `${REWARD.feedbackMin}자 이상 남기면 +${REWARD.feedback.xp} XP, +${REWARD.feedback.coins} 코인을 받습니다. 게임마다 한 번입니다.`}</p>
       <p class="err" role="alert"></p><div><button class="btn main">피드백 남기기</button></div></form>`;
   show(g.title, `<section class="band"><div class="in detail"><div>
-  ${/^[\w-]{11}$/.test(g.youtubeId) ? `<iframe class="video" src="https://www.youtube-nocookie.com/embed/${g.youtubeId}" title="${esc(g.title)} 영상" allow="encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>` : cover(g)}
+  ${yt ? `<iframe class="video" src="https://www.youtube-nocookie.com/embed/${yt}" title="${esc(g.title)} 영상" allow="encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>` : pics.length ? '' : cover(g)}
+  ${pics.length ? `<div class="gallery" id="gallery" aria-busy="true"><div class="shot">${cover(g)}</div>${pics.length > 1 ? `<ul class="shots" aria-label="게임 이미지 ${pics.length}장"></ul>` : ''}</div>` : ''}
   </div><div class="side"><h1>${esc(g.title)}</h1><p>${esc(g.summary)}</p>
   <dl><dt>팀</dt><dd>${esc(g.team)}</dd><dt>장르</dt><dd>${esc(g.genre)}</dd><dt>연도</dt><dd>${esc(g.year)}</dd><dt>플랫폼</dt><dd>${esc(g.platform)}</dd><dt>등록</dt><dd id="owner">${who(g.ownerName)}</dd></dl>
   ${g.members?.length ? `<div class="stack crew-box"><h3>팀원</h3><ul class="crew-list">${g.members.map((m, i) => `<li><span class="role">${esc(m.role || '팀원')}</span><b>${esc(m.name)}</b><span class="ct" data-i="${i}"></span></li>`).join('')}</ul>${isMember() ? '' : '<p class="note">연락처는 학교 이메일 인증 회원에게만 보입니다.</p>'}</div>` : ''}
-  ${build ? `<a class="btn go" href="${esc(build.href)}" target="_blank" rel="noopener noreferrer">${verb}</a><p class="note">외부 사이트(${esc(build.hostname)})로 이동합니다.</p>` : '<p class="note">아직 공개된 빌드가 없습니다.</p>'}
+  ${links.length ? `<div class="stack links">${links.map((l, i) => `<a class="btn${i ? '' : ' go'}" href="${esc(l.u.href)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(l, l.u.hostname))}</a>`).join('')}<p class="note">링크는 모두 외부 사이트로 이동합니다.</p></div>` : '<p class="note">아직 공개된 링크가 없습니다.</p>'}
   ${canEdit(g) ? `<div class="row">${mine ? `<a class="btn" href="#/edit/${esc(g.id)}">수정</a>` : ''}<button class="btn bad" id="del">삭제</button></div>` : ''}<p class="err" id="msg" role="alert"></p></div>
   ${g.description ? `<div><h2>게임 소개</h2><p class="pre" style="margin-top:14px">${esc(g.description)}</p></div>` : ''}</div></section>
   <section class="band talk"><div class="in"><h2>피드백 <span id="count" class="num"></span></h2>${talk}<ul id="cl"></ul></div></section>`);
 
   onClick('#del', async () => { if (await ask(`'${g.title}'과 달린 피드백을 모두 삭제할까요? 되돌릴 수 없습니다.`)) { await api.deleteGame(id); go('/'); } });
+  if (pics.length) api.listImages(id, pics).then(list => {
+    const box = $('#gallery');
+    if (t !== turn || !box) return;
+    box.removeAttribute('aria-busy');
+    if (!list.length) return;
+    const start = Math.max(0, list.findIndex(p => p.id === g.coverId));
+    const view = i => { box.querySelector('.shot').innerHTML = `<img src="${list[i].src}" alt="${esc(g.title)} 이미지 ${i + 1}/${list.length}">`; box.querySelectorAll('.shots button').forEach((b, j) => b.setAttribute('aria-current', j === i)); };
+    const strip = box.querySelector('.shots');
+    if (strip) {
+      strip.innerHTML = list.map((p, i) => `<li><button type="button" data-i="${i}" aria-label="이미지 ${i + 1} 보기"><img src="${p.src}" alt=""></button></li>`).join('');
+      strip.addEventListener('click', e => { const b = e.target.closest('button'); if (b) view(+b.dataset.i); });
+    }
+    view(start);
+  });
   if (g.members?.length && isMember()) api.getContacts(id).then(list => {
     if (t !== turn) return;
     list.forEach((c, i) => { const el = $(`.ct[data-i="${i}"]`); if (el && c) el.innerHTML = contactLink(c); });
@@ -182,7 +224,7 @@ async function detail(t, id) {
 async function edit(t, id) {
   if (blocked()) return;
   const g = id ? await api.getGame(id) : { year: new Date().getFullYear(), genre: '', platform: '' };
-  const contacts = id ? await api.getContacts(id) : [];
+  const [contacts, oldPics] = id ? await Promise.all([api.getContacts(id), api.listImages(id, g.images || [])]) : [[], []];
   if (t !== turn) return;
   if (!g || (id && g.ownerId !== user.uid)) return missing();
   const ready = api.gameRewardReadyAt(), wait = Math.ceil((ready - Date.now()) / 3600e3);
@@ -198,25 +240,78 @@ async function edit(t, id) {
   <div class="f" role="group" aria-labelledby="crew-h"><span id="crew-h">팀원</span><small class="hint">선택 항목입니다. 최대 ${MAX_CREW}명. 역할과 닉네임은 누구나 보고, 연락처는 학교 이메일 인증 회원에게만 보입니다. 팀원에게 동의를 받고 적어 주세요.</small>
   <ul class="crew-rows" id="crew">${(g.members || []).map((m, i) => crewRow(m, contacts[i] || '')).join('')}</ul>
   <datalist id="roles">${ROLES.map(r => `<option value="${esc(r)}">`).join('')}</datalist><div><button type="button" class="btn" id="add-crew">팀원 추가</button></div></div>
-  <label>유튜브 링크<small>선택 항목입니다. 영상 썸네일이 게임 표지로 쓰입니다.</small><input id="g-yt" name="youtube" type="url" maxlength="300" placeholder="https://youtu.be/..." value="${g.youtubeId ? `https://youtu.be/${esc(g.youtubeId)}` : ''}"></label>
-  <label>빌드 링크<small>선택 항목입니다. 구글 드라이브, itch.io, GitHub Releases 등의 공유 주소를 넣어 주세요.</small><input id="g-build" name="buildUrl" type="url" maxlength="500" placeholder="https://..." value="${esc(g.buildUrl)}"></label>
+  <div class="f" role="group" aria-labelledby="link-h"><span id="link-h">링크</span><small class="hint">선택 항목입니다. 최대 ${MAX_LINKS}개. 빌드는 구글 드라이브, itch.io, GitHub Releases 같은 공유 주소를, 영상은 유튜브 주소를 넣어 주세요. 첫 유튜브 영상이 게임 화면에 나옵니다.</small>
+  <ul class="link-rows" id="links">${[...(g.links || []), ...[{ kind: 'build' }, { kind: 'video' }].slice((g.links || []).length)].map(linkRow).join('')}</ul>
+  <div><button type="button" class="btn" id="add-link">링크 추가</button></div></div>
+  <div class="f" role="group" aria-labelledby="pic-h"><span id="pic-h">게임 이미지</span><small class="hint">선택 항목입니다. 최대 ${MAX_PICS}장. 대표로 고른 이미지가 목록 썸네일이 됩니다. 대표 이미지가 없으면 유튜브 썸네일을 씁니다.</small>
+  <ul class="pics" id="pics"></ul>
+  <div class="row"><label class="btn" id="add-pic">이미지 추가<input type="file" id="pic-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label><span class="note" id="pic-msg" role="status"></span></div></div>
   <label>게임 소개<small>조작법과 실행 방법을 적어 두면 좋습니다.</small><textarea id="g-desc" name="description" maxlength="5000" style="min-height:200px">${esc(g.description)}</textarea></label>
   <p class="err" role="alert"></p><div class="row"><button class="btn main">${id ? '저장' : '등록하기'}</button><a class="btn" href="#${id ? `/game/${esc(id)}` : '/'}">취소</a></div></form></div></section>`);
+  const linkList = $('#links'), addLink = $('#add-link');
+  const linkLimit = () => { addLink.disabled = linkList.children.length >= MAX_LINKS; addLink.textContent = addLink.disabled ? `링크는 ${MAX_LINKS}개까지입니다` : '링크 추가'; };
+  addLink.addEventListener('click', () => { linkList.insertAdjacentHTML('beforeend', linkRow({ kind: 'etc' })); linkLimit(); linkList.lastElementChild.querySelector('input').focus(); });
+  linkList.addEventListener('click', e => { if (e.target.dataset.x !== undefined) { e.target.closest('li').remove(); linkLimit(); addLink.focus(); } });
+  linkLimit();
+
+  // 이미지 목록: { id, src, fresh }. fresh는 이번에 새로 고른 이미지입니다.
+  let pics = oldPics.map(p => ({ ...p, fresh: false })), coverId = pics.some(p => p.id === g.coverId) ? g.coverId : '';
+  const picList = $('#pics'), picFile = $('#pic-file'), picMsg = $('#pic-msg'), addPic = $('#add-pic');
+  const drawPics = () => {
+    if (!pics.some(p => p.id === coverId)) coverId = pics[0]?.id || '';
+    picList.innerHTML = pics.map((p, i) => `<li class="pic${p.id === coverId ? ' on' : ''}"><img src="${p.src}" alt="이미지 ${i + 1}"><label class="pick-cover"><input type="radio" name="cover" value="${p.id}"${p.id === coverId ? ' checked' : ''}> 대표</label><div class="pic-tools"><button type="button" class="text" data-move="-1" data-id="${p.id}"${i ? '' : ' disabled'} aria-label="이미지 ${i + 1} 앞으로">앞으로</button><button type="button" class="text" data-del="${p.id}" aria-label="이미지 ${i + 1} 빼기">빼기</button></div></li>`).join('');
+    const full = pics.length >= MAX_PICS;
+    addPic.classList.toggle('off', full); picFile.disabled = full;
+    addPic.firstChild.textContent = full ? `이미지는 ${MAX_PICS}장까지입니다` : `이미지 추가 (${pics.length}/${MAX_PICS})`;
+  };
+  picList.addEventListener('change', e => { if (e.target.name === 'cover') { coverId = e.target.value; drawPics(); } });
+  picList.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.del) pics = pics.filter(p => p.id !== b.dataset.del);
+    if (b.dataset.move) { const i = pics.findIndex(p => p.id === b.dataset.id); [pics[i - 1], pics[i]] = [pics[i], pics[i - 1]]; }
+    drawPics();
+  });
+  picFile.addEventListener('change', async () => {
+    const files = [...picFile.files]; picFile.value = '';
+    const room = MAX_PICS - pics.length, skip = files.length - room;
+    picMsg.textContent = '이미지를 줄이는 중입니다.';
+    const errs = [];
+    for (const f of files.slice(0, room)) {
+      try {
+        if (!f.type.startsWith('image/')) throw new Error(`${f.name}: 이미지 파일이 아닙니다.`);
+        if (f.size > 30e6) throw new Error(`${f.name}: 30MB보다 큰 파일은 올릴 수 없습니다.`);
+        pics.push({ id: api.newImageId(), src: await shrink(await toImage(await readFile(f)), 1600, 690000), fresh: true });
+        drawPics();
+      } catch (x) { errs.push(x.message.startsWith(f.name) ? x.message : `${f.name}: ${x.message}`); }
+    }
+    picMsg.textContent = [...errs, skip > 0 ? `${skip}장은 ${MAX_PICS}장을 넘어서 빼었습니다.` : ''].filter(Boolean).join(' ');
+  });
+  drawPics();
+
   const crew = $('#crew'), add = $('#add-crew');
   const limit = () => { add.disabled = crew.children.length >= MAX_CREW; add.textContent = add.disabled ? `팀원은 ${MAX_CREW}명까지입니다` : '팀원 추가'; };
   add.addEventListener('click', () => { crew.insertAdjacentHTML('beforeend', crewRow()); limit(); crew.lastElementChild.querySelector('input').focus(); });
   crew.addEventListener('click', e => { if (e.target.dataset.x !== undefined) { e.target.closest('li').remove(); limit(); add.focus(); } });
   limit();
-  onSubmit($('#gf'), async ({ youtube, ...d }) => {
+  onSubmit($('#gf'), async d => {
     if (!d.title || !d.team || !d.summary) throw new Error('게임 이름, 팀 이름, 한 줄 소개를 입력해 주세요.');
     const rows = [...crew.children].map(li => Object.fromEntries([...li.querySelectorAll('input')].map(i => [i.dataset.f, i.value.trim()]))).filter(r => r.role || r.name || r.contact);
     if (rows.some(r => !r.name)) throw new Error('팀원 닉네임을 적어 주세요. 필요 없는 줄은 빼기를 누르세요.');
     const wrong = rows.find(r => r.contact && !isEmail(r.contact) && !isPhone(r.contact));
     if (wrong) throw new Error(`${wrong.name}의 연락처를 확인해 주세요. 전화번호(010-1234-5678)나 이메일만 적을 수 있습니다.`);
-    const yt = youtube ? youtubeId(youtube) : '';
-    if (yt === null) throw new Error('유튜브 영상 주소를 확인해 주세요. https://로 시작하는 영상 주소여야 합니다.');
-    if (d.buildUrl && !https(d.buildUrl)) throw new Error('빌드 링크는 https://로 시작해야 합니다.');
-    const saved = await api.saveGame(id, { ...d, year: +d.year, youtubeId: yt, members: rows.map(({ role, name }) => ({ role, name })) }, rows.map(r => r.contact));
+    const links = [...linkList.children].map(li => ({ kind: $('select', li).value, url: $('input', li).value.trim() })).filter(l => l.url);
+    const bad = links.find(l => !https(l.url) || /["<> ]/.test(l.url));
+    if (bad) throw new Error(`링크 주소를 확인해 주세요. https://로 시작해야 합니다: ${bad.url}`);
+    const badVideo = links.find(l => l.kind === 'video' && /youtu/.test(l.url) && !youtubeId(l.url));
+    if (badVideo) throw new Error('유튜브 영상 주소를 확인해 주세요. 영상 하나의 주소여야 합니다.');
+    const pick = pics.find(p => p.id === coverId);
+    const old = new Set(oldPics.map(p => p.id));
+    const coverThumb = !pick ? '' : pick.id === g.coverId && isPicture(g.cover) ? g.cover : await thumb(pick.src);
+    const data = { ...d, year: +d.year, links, members: rows.map(({ role, name }) => ({ role, name })), images: pics.map(p => p.id), coverId: pick?.id || '', cover: coverThumb };
+    const btn = $('#gf button.main'), label = btn.textContent;
+    const saved = await api.saveGame(id, data, rows.map(r => r.contact),
+      { add: pics.filter(p => p.fresh).map(p => ({ id: p.id, data: p.src })), remove: [...old].filter(i => !pics.some(p => p.id === i)) },
+      (n, all) => { btn.textContent = all && n < all ? `이미지 올리는 중 ${n + 1}/${all}` : label; });
     praise(saved.reward);
     go(`/game/${saved.id}`);
   });
@@ -372,6 +467,6 @@ async function route() {
 addEventListener('hashchange', () => { scrollTo(0, 0); main.focus({ preventScroll: true }); route(); });
 
 try {
-  api = await import('./firebase.js?v=520de25a6a');
+  api = await import('./firebase.js?v=d1310425dd');
   api.onUser(u => { user = u; route(); });
 } catch (e) { console.error(e); show('오류', '<p class="band">서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); }

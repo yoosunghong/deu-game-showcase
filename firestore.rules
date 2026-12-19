@@ -26,14 +26,34 @@ service cloud.firestore {
         && (l.size() < 1 || contact(l[0])) && (l.size() < 2 || contact(l[1])) && (l.size() < 3 || contact(l[2])) && (l.size() < 4 || contact(l[3]))
         && (l.size() < 5 || contact(l[4])) && (l.size() < 6 || contact(l[5])) && (l.size() < 7 || contact(l[6])) && (l.size() < 8 || contact(l[7]));
     }
+    // 링크: 빌드, 웹 플레이, 영상, SNS, 기타. https 주소만, 최대 5개.
+    function link(l) {
+      return l is map && l.keys().hasOnly(['kind', 'url']) && l.keys().hasAll(['kind', 'url'])
+        && l.kind in ['build', 'play', 'video', 'sns', 'etc'] && text(l.url, 9, 500) && l.url.matches('https://[^ "<>]+');
+    }
+    function linkList(l) {
+      return l is list && l.size() <= 5
+        && (l.size() < 1 || link(l[0])) && (l.size() < 2 || link(l[1])) && (l.size() < 3 || link(l[2]))
+        && (l.size() < 4 || link(l[3])) && (l.size() < 5 || link(l[4]));
+    }
+    // 이미지: 최대 10장. 게임 문서에는 이미지 ID 순서와 대표 이미지, 목록용 작은 썸네일만 둡니다.
+    function imageId(v) { return v is string && v.matches('[A-Za-z0-9]{8,30}'); }
+    function imageList(l) {
+      return l is list && l.size() <= 10
+        && (l.size() < 1 || imageId(l[0])) && (l.size() < 2 || imageId(l[1])) && (l.size() < 3 || imageId(l[2]))
+        && (l.size() < 4 || imageId(l[3])) && (l.size() < 5 || imageId(l[4])) && (l.size() < 6 || imageId(l[5]))
+        && (l.size() < 7 || imageId(l[6])) && (l.size() < 8 || imageId(l[7])) && (l.size() < 9 || imageId(l[8]))
+        && (l.size() < 10 || imageId(l[9]));
+    }
+    function picture(v, max) { return v is string && v.size() <= max && v.matches('data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+'); }
     function validGame(d) {
-      return d.keys().hasOnly(['title', 'team', 'summary', 'description', 'genre', 'platform', 'year', 'youtubeId', 'buildUrl', 'members', 'ownerId', 'ownerName', 'createdAt'])
-        && crewList(d.get('members', []))
+      return d.keys().hasOnly(['title', 'team', 'summary', 'description', 'genre', 'platform', 'year', 'links', 'images', 'coverId', 'cover', 'members', 'ownerId', 'ownerName', 'createdAt'])
+        && crewList(d.get('members', [])) && linkList(d.get('links', [])) && imageList(d.get('images', []))
+        && (d.get('coverId', '') == '' || d.get('coverId', '') in d.get('images', []))
+        && (d.get('cover', '') == '' || picture(d.get('cover', ''), 80000))
         && text(d.title, 1, 60) && text(d.team, 1, 60) && text(d.summary, 1, 120) && text(d.description, 0, 5000)
         && text(d.genre, 1, 20) && text(d.platform, 1, 20)
-        && d.year is int && d.year >= 2000 && d.year <= 2100
-        && d.youtubeId is string && d.youtubeId.matches('([A-Za-z0-9_-]{11})?')
-        && text(d.buildUrl, 0, 500) && d.buildUrl.matches('(https://.+)?');
+        && d.year is int && d.year >= 2000 && d.year <= 2100;
     }
 
     // <items>
@@ -99,6 +119,18 @@ service cloud.firestore {
           && request.resource.data.authorName == request.auth.token.name
           && request.resource.data.createdAt == request.time;
         allow delete: if request.auth != null && (resource.data.authorId == request.auth.uid || game().ownerId == request.auth.uid || isAdmin());
+      }
+
+      // 이미지 원본(한 장에 약 500KB까지). 게임 문서의 images 목록에 있는 ID만 저장할 수 있어서 게임당 10장을 넘지 않습니다.
+      match /images/{imageId} {
+        function gamePath() { return /databases/$(database)/documents/games/$(gameId); }
+        allow read: if true;
+        allow create, update: if member()
+          && getAfter(gamePath()).data.ownerId == request.auth.uid
+          && imageId in getAfter(gamePath()).data.get('images', [])
+          && request.resource.data.keys().hasOnly(['data']) && picture(request.resource.data.data, 700000);
+        allow delete: if request.auth != null
+          && ((exists(gamePath()) && get(gamePath()).data.ownerId == request.auth.uid) || isAdmin());
       }
 
       // 팀원 연락처: 학교 메일 인증 회원만 볼 수 있습니다. 팀원 목록과 순서, 개수가 같아야 합니다.

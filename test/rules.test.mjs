@@ -46,7 +46,7 @@ const same = (label, got, want) => { const ok = JSON.stringify(got) === JSON.str
 
 const LOOK = { skin: 0, hair: 0, hat: '', face: '', top: '', hand: '', bg: '' };
 const fresh = (u, o = {}) => ({ name: u.name, xp: 0, coins: 50, owned: [], look: LOOK, last: '', gameAt: null, ...o });
-const game = (u, o = {}) => ({ title: 'T', team: 'A', summary: 'S', description: '', genre: 'RPG', platform: 'Windows', year: 2026, youtubeId: 'aaaaaaaaaaa', buildUrl: 'https://example.com/x', ownerId: u.uid, ownerName: u.name, ...o });
+const game = (u, o = {}) => ({ title: 'T', team: 'A', summary: 'S', description: '', genre: 'RPG', platform: 'Windows', year: 2026, links: [{ kind: 'build', url: 'https://example.com/x' }, { kind: 'video', url: 'https://youtu.be/aaaaaaaaaaa' }], ownerId: u.uid, ownerName: u.name, ...o });
 const com = (u, o = {}) => ({ text: '좋은 게임이에요. 조작감이 좋아요.', authorId: u.uid, authorName: u.name, ...o });
 const gid = s => `${s}${run}`;
 
@@ -85,11 +85,14 @@ check('외부 이메일은 피드백을 남기지 못한다', await create(`game
 console.log('— 게임과 피드백');
 const g = `games/${gid('g')}`;
 check('남의 이름으로 게임을 등록하지 못한다', await create(`games/${gid('x3')}`, game(a), c.token), false);
-check('javascript: 빌드 링크를 막는다', await create(`games/${gid('x4')}`, game(a, { buildUrl: 'javascript:alert(1)' }), a.token), false);
-check('잘못된 유튜브 ID를 막는다', await create(`games/${gid('x5')}`, game(a, { youtubeId: '"><script>' }), a.token), false);
+check('javascript: 링크를 막는다', await create(`games/${gid('x4')}`, game(a, { links: [{ kind: 'build', url: 'javascript:alert(1)' }] }), a.token), false);
+check('따옴표가 든 링크를 막는다', await create(`games/${gid('x5')}`, game(a, { links: [{ kind: 'sns', url: 'https://x.com/"><script>' }] }), a.token), false);
+check('정해지지 않은 링크 종류를 막는다', await create(`games/${gid('x8')}`, game(a, { links: [{ kind: 'ad', url: 'https://example.com' }] }), a.token), false);
+check('링크는 5개까지만 넣는다', await create(`games/${gid('x9')}`, game(a, { links: Array(6).fill({ kind: 'etc', url: 'https://example.com' }) }), a.token), false);
+check('링크 5개는 넣는다', await create(`games/${gid('l5')}`, game(a, { links: Array(5).fill({ kind: 'etc', url: 'https://example.com' }) }), a.token), true);
 check('정해지지 않은 항목을 막는다', await create(`games/${gid('x6')}`, game(a, { featured: 'yes' }), a.token), false);
 check('너무 긴 제목을 막는다', await create(`games/${gid('x7')}`, game(a, { title: 'x'.repeat(61) }), a.token), false);
-check('영상과 빌드 링크 없이도 등록한다', await create(`games/${gid('y')}`, game(a, { youtubeId: '', buildUrl: '' }), a.token), true);
+check('링크 없이도 등록한다', await create(`games/${gid('y')}`, game(a, { links: [] }), a.token), true);
 check('등록자는 수정한다', await patch(g, { title: 'New' }, a.token), true);
 check('다른 회원은 수정하지 못한다', await patch(g, { title: 'Hack' }, c.token), false);
 check('등록자도 소유자를 바꾸지 못한다', await patch(g, { ownerId: c.uid }, a.token), false);
@@ -106,6 +109,24 @@ check('게임 등록자는 자기 게임의 피드백을 지운다', await del(`
 check('관리자는 피드백을 지운다', await del(`${g}/comments/8`, boss.token), true);
 check('다른 회원은 게임을 지우지 못한다', await del(g, c.token), false);
 check('스스로 관리자가 되지 못한다', await commit([{ update: { name: `${DOCS}/admins/${c.uid}`, fields: {} } }], c.token), false);
+
+console.log('— 이미지');
+const IMG = 'data:image/webp;base64,' + 'A'.repeat(4000), ids = Array.from({ length: 10 }, (_, i) => `img${run}${i}`);
+const P1 = gid('pic');
+check('이미지 10장과 대표 이미지로 게임을 등록한다', await create(`games/${P1}`, game(a, { images: ids, coverId: ids[3], cover: IMG }), a.token), true);
+check('이미지는 10장까지만 적는다', await create(`games/${gid('p11')}`, game(a, { images: [...ids, 'imgextra000'] }), a.token), false);
+check('목록에 없는 대표 이미지를 막는다', await create(`games/${gid('pc')}`, game(a, { images: ids.slice(0, 2), coverId: 'nothere000' }), a.token), false);
+check('너무 큰 썸네일을 막는다', await create(`games/${gid('pb')}`, game(a, { cover: 'data:image/webp;base64,' + 'A'.repeat(90000) }), a.token), false);
+check('이미지가 아닌 썸네일을 막는다', await create(`games/${gid('ps')}`, game(a, { cover: 'data:text/html;base64,PHNjcmlwdD4=' }), a.token), false);
+check('등록자는 이미지 원본을 올린다', await create(`games/${P1}/images/${ids[0]}`, { data: IMG }, a.token, []), true);
+check('목록에 없는 이미지는 올리지 못한다', await create(`games/${P1}/images/imgnothere1`, { data: IMG }, a.token, []), false);
+check('다른 회원은 이미지를 올리지 못한다', await create(`games/${P1}/images/${ids[1]}`, { data: IMG }, c.token, []), false);
+check('너무 큰 이미지를 막는다', await create(`games/${P1}/images/${ids[2]}`, { data: 'data:image/jpeg;base64,' + 'A'.repeat(700001) }, a.token, []), false);
+check('약 500KB 이미지는 올린다', await create(`games/${P1}/images/${ids[2]}`, { data: 'data:image/jpeg;base64,' + 'A'.repeat(690000) }, a.token, []), true);
+check('이미지는 누구나 본다', await read(`games/${P1}/images/${ids[0]}`), true);
+check('다른 회원은 이미지를 지우지 못한다', await del(`games/${P1}/images/${ids[0]}`, c.token), false);
+check('등록자는 이미지를 지운다', await del(`games/${P1}/images/${ids[0]}`, a.token), true);
+check('관리자는 이미지를 지운다', await del(`games/${P1}/images/${ids[2]}`, boss.token), true);
 
 console.log('— 팀원과 연락처');
 const T = gid('team'), crewOf = n => Array.from({ length: n }, (_, i) => ({ role: '프로그래밍', name: `팀원${i}` }));
