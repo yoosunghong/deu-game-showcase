@@ -1,5 +1,5 @@
 // 그림: 게임 표지, 첫 화면 오락기, 아바타. 모두 픽셀 그림입니다.
-import { SKINS, DEFAULT_LOOK } from './items.js?v=6cdc9cb2eb';
+import { SKINS, DEFAULT_LOOK } from './items.js?v=6d423d37de';
 
 const https = url => { try { const u = new URL(String(url).trim()); return u.protocol === 'https:' ? u : null; } catch { return null; } };
 // 유튜브 주소(일반, 단축, 쇼츠, 라이브, 임베드)에서 영상 ID만 꺼냅니다.

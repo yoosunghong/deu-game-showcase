@@ -1,6 +1,6 @@
-import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, STATUS, STORES, REASONS } from './config.js?v=6cdc9cb2eb';
-import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=6cdc9cb2eb';
-import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=6cdc9cb2eb';
+import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, STATUS, STORES, REASONS } from './config.js?v=6d423d37de';
+import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=6d423d37de';
+import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=6d423d37de';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -500,10 +500,22 @@ function verify(t, _, p) {
   sheet('이메일 인증', `<p>${esc(user.email)}로 인증 메일을 보냈습니다. 메일의 링크를 누른 뒤 아래 버튼을 눌러 주세요. 메일이 오기까지 몇 분 걸릴 수 있습니다.</p>
   <div class="tip" role="note"><b>메일이 보이지 않나요?</b><ul><li>스팸 메일함(Outlook에서는 <b>정크 메일</b> 폴더)을 확인해 주세요.</li><li>Outlook 받은편지함의 <b>기타</b> 탭도 확인해 주세요.</li><li>보낸 사람은 noreply@deu-game-showcase.firebaseapp.com입니다. 메일함에서 deu-game-showcase로 검색해 보세요.</li><li>정크 메일 폴더에 있었다면 '정크 메일 아님'을 눌러 주세요. 다음 메일부터 받은편지함으로 옵니다.</li></ul></div>
   <p>인증을 마치면 게임 등록, 피드백, 상점을 모두 쓸 수 있고 가입 축하 코인 ${REWARD.welcome}개를 받습니다.</p>
-  <div class="row"><button class="btn main" id="ok">인증했어요</button><button class="btn" id="again">메일 다시 보내기</button></div><p id="msg" role="status"></p>`);
+  <div class="row"><button class="btn main" id="ok">인증했어요</button><button class="btn" id="again">메일 다시 보내기</button></div><p id="msg" role="status"></p>
+  <details class="stack"><summary>이메일을 잘못 입력했나요?</summary>
+  <p>인증 전인 이 가입을 취소하고 처음부터 다시 가입할 수 있습니다. 잘못 적은 이메일은 바로 풀려서 다른 사람이 쓸 수 있게 됩니다.</p>
+  <form id="xf">${passInput('x-pw')}<p class="err" role="alert"></p><div class="row"><button class="btn main">가입 취소하고 다시 입력</button><button type="button" class="btn" id="out">로그아웃</button></div></form></details>`);
   onClick('#ok', async () => { await api.refresh(); if (!user.verified) $('#msg').textContent = '아직 인증되지 않았습니다. 메일의 링크를 눌렀는지 확인해 주세요.'; });
   onClick('#again', async () => { await api.sendVerify(); $('#msg').textContent = '인증 메일을 다시 보냈습니다. 몇 분 뒤에도 없으면 정크 메일 폴더를 확인해 주세요.'; });
+  onClick('#out', async () => { await api.logout(); go('/'); });
+  onSubmit($('#xf'), async d => {
+    const name = user.name, to = p?.get('next') ? next(p) : '/';
+    await api.cancelSignup(d.password);
+    retry = name;
+    go(`/join?next=${encodeURIComponent(to)}`);
+  });
 }
+// 가입을 취소하고 다시 가입할 때 닉네임을 다시 채워 둡니다.
+let retry = '';
 
 const passInput = (id, mode) => `<label>비밀번호${mode === 'new' ? '<small>8자 이상</small>' : ''}<input id="${id}" name="password" type="password" required ${mode === 'new' ? 'minlength="8" autocomplete="new-password"' : 'autocomplete="current-password"'}></label>`;
 // 로그인 뒤 돌아갈 주소. 사이트 안의 경로만 허용합니다.
@@ -519,7 +531,7 @@ function login(t, _, p) {
 }
 function join(t, _, p) {
   if (user) return arrive(p);
-  sheet('회원가입', `<form id="jf"><label>닉네임<small>게임과 피드백에 공개됩니다. 나중에 내 아바타 화면에서 바꿀 수 있습니다.</small><input id="j-name" name="name" required maxlength="20" autocomplete="nickname"></label>
+  sheet('회원가입', `<form id="jf"><label>닉네임<small>게임과 피드백에 공개됩니다. 나중에 내 아바타 화면에서 바꿀 수 있습니다.</small><input id="j-name" name="name" required maxlength="20" autocomplete="nickname" value="${esc(retry)}"></label>
   <label>이메일<small>학교 이메일(@${esc(SCHOOL_DOMAIN)}) 또는 사전에 등록된 이메일로 가입할 수 있습니다. 가입하면 인증 메일이 갑니다. 이메일은 공개되지 않습니다.</small><input id="j-email" name="email" type="email" required autocomplete="email" placeholder="학번@${esc(SCHOOL_DOMAIN)}"></label>${passInput('j-pw', 'new')}<p class="err" role="alert"></p><button class="btn main">가입하기</button></form>
   <p class="note">가입하면 닉네임과 이메일이 저장됩니다. <a href="#/privacy">개인정보 안내</a></p>`);
   onSubmit($('#jf'), d => {
@@ -685,6 +697,6 @@ async function route() {
 addEventListener('hashchange', () => { scrollTo(0, 0); main.focus({ preventScroll: true }); route(); });
 
 try {
-  api = await import('./firebase.js?v=6cdc9cb2eb');
+  api = await import('./firebase.js?v=6d423d37de');
   api.onUser(u => { user = u; route(); });
 } catch (e) { console.error(e); show('오류', '<p class="band">서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); }

@@ -1,6 +1,6 @@
 // Firebase 로그인(Auth)과 데이터베이스(Firestore)를 사용합니다.
-import { FIREBASE, isSchool } from './config.js?v=6cdc9cb2eb';
-import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=6cdc9cb2eb';
+import { FIREBASE, isSchool } from './config.js?v=6d423d37de';
+import { REWARD, DEFAULT_LOOK, itemById, levelOf } from './items.js?v=6d423d37de';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import * as A from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import * as F from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
@@ -129,6 +129,13 @@ export const deleteAccount = wrap(async password => {
   const u = auth.currentUser;
   await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, password));
   await F.deleteDoc(userRef(u.uid)).catch(console.error);
+  await A.deleteUser(u);
+});
+// 이메일을 잘못 적어 인증할 수 없을 때: 인증 전 계정만 지웁니다. 프로필은 인증 뒤에 만들어지므로 지울 것이 없습니다.
+export const cancelSignup = wrap(async password => {
+  const u = auth.currentUser;
+  if (u.emailVerified) throw Object.assign(new Error(), { friendly: '이미 인증된 계정입니다. 내 아바타 화면에서 탈퇴할 수 있습니다.' });
+  await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, password));
   await A.deleteUser(u);
 });
 
