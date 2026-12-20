@@ -7,11 +7,13 @@ export const SITE = {
 
 // 학교 이메일과 사전에 등록된 기타 이메일로 가입하고 활동할 수 있습니다.
 // 화면 안내용입니다. 실제로 막는 곳은 firestore.rules의 member()이니 함께 바꾸세요.
-export const SCHOOL_DOMAIN = 'office.deu.ac.kr';
+export const SCHOOL_DOMAINS = ['office.deu.ac.kr', 'g.deu.ac.kr'];
+export const SCHOOL_DOMAIN = SCHOOL_DOMAINS[0]; // 입력 칸 예시에 쓰는 대표 주소
+export const SCHOOL_LABEL = SCHOOL_DOMAINS.map(d => '@' + d).join(', ');
 export const EXTRA_EMAILS = ['hanpro93@naver.com'];
 export const isSchool = email => {
   const value = String(email || '').toLowerCase();
-  return /^[^@]+@[^@]+$/.test(value) && (value.split('@')[1] === SCHOOL_DOMAIN || EXTRA_EMAILS.includes(value));
+  return /^[^@]+@[^@]+$/.test(value) && (SCHOOL_DOMAINS.includes(value.split('@')[1]) || EXTRA_EMAILS.includes(value));
 };
 
 export const GENRES = ['액션', '플랫포머', '퍼즐', 'RPG', '전략', '시뮬레이션', '캐주얼', '공포', '기타'];

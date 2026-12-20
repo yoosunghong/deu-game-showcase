@@ -1,6 +1,6 @@
-import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, STATUS, STORES, REASONS } from './config.js?v=6d423d37de';
-import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=6d423d37de';
-import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=6d423d37de';
+import { SITE, SCHOOL_DOMAIN, SCHOOL_LABEL, isSchool, GENRES, PLATFORMS, STATUS, STORES, REASONS } from './config.js?v=8cb50e1612';
+import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=8cb50e1612';
+import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=8cb50e1612';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -488,7 +488,7 @@ async function edit(t, id) {
 }
 
 function schoolOnly() {
-  sheet('가입이 허용된 이메일이 필요합니다', `<p>학교 이메일(@${esc(SCHOOL_DOMAIN)}) 또는 사전에 등록된 이메일로 가입한 계정만 쓸 수 있습니다. 지금 계정은 ${esc(user.email)}입니다.</p>
+  sheet('가입이 허용된 이메일이 필요합니다', `<p>학교 이메일(${esc(SCHOOL_LABEL)}) 또는 사전에 등록된 이메일로 가입한 계정만 쓸 수 있습니다. 지금 계정은 ${esc(user.email)}입니다.</p>
   <div class="row"><button class="btn main" id="swap">로그아웃하고 학교 메일로 가입</button><a class="btn" href="#/">게임 둘러보기</a></div><p class="err" id="msg" role="alert"></p>`);
   onClick('#swap', async () => { await api.logout(); go('/join'); });
 }
@@ -532,11 +532,11 @@ function login(t, _, p) {
 function join(t, _, p) {
   if (user) return arrive(p);
   sheet('회원가입', `<form id="jf"><label>닉네임<small>게임과 피드백에 공개됩니다. 나중에 내 아바타 화면에서 바꿀 수 있습니다.</small><input id="j-name" name="name" required maxlength="20" autocomplete="nickname" value="${esc(retry)}"></label>
-  <label>이메일<small>학교 이메일(@${esc(SCHOOL_DOMAIN)}) 또는 사전에 등록된 이메일로 가입할 수 있습니다. 가입하면 인증 메일이 갑니다. 이메일은 공개되지 않습니다.</small><input id="j-email" name="email" type="email" required autocomplete="email" placeholder="학번@${esc(SCHOOL_DOMAIN)}"></label>${passInput('j-pw', 'new')}<p class="err" role="alert"></p><button class="btn main">가입하기</button></form>
+  <label>이메일<small>학교 이메일(${esc(SCHOOL_LABEL)}) 또는 사전에 등록된 이메일로 가입할 수 있습니다. 가입하면 인증 메일이 갑니다. 이메일은 공개되지 않습니다.</small><input id="j-email" name="email" type="email" required autocomplete="email" placeholder="학번@${esc(SCHOOL_DOMAIN)}"></label>${passInput('j-pw', 'new')}<p class="err" role="alert"></p><button class="btn main">가입하기</button></form>
   <p class="note">가입하면 닉네임과 이메일이 저장됩니다. <a href="#/privacy">개인정보 안내</a></p>`);
   onSubmit($('#jf'), d => {
     if (!d.name) throw new Error('닉네임을 입력해 주세요.');
-    if (!isSchool(d.email)) throw new Error(`학교 이메일(@${SCHOOL_DOMAIN}) 또는 사전에 등록된 이메일로 가입할 수 있습니다.`);
+    if (!isSchool(d.email)) throw new Error(`학교 이메일(${SCHOOL_LABEL}) 또는 사전에 등록된 이메일로 가입할 수 있습니다.`);
     return api.signup(d.name, d.email, d.password);
   });
 }
@@ -697,6 +697,6 @@ async function route() {
 addEventListener('hashchange', () => { scrollTo(0, 0); main.focus({ preventScroll: true }); route(); });
 
 try {
-  api = await import('./firebase.js?v=6d423d37de');
+  api = await import('./firebase.js?v=8cb50e1612');
   api.onUser(u => { user = u; route(); });
 } catch (e) { console.error(e); show('오류', '<p class="band">서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); }

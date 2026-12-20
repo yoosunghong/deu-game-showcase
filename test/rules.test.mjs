@@ -81,9 +81,12 @@ const a = await person('maker', true), b = await person('visitor', false), c = a
 await commit([{ update: { name: `${DOCS}/admins/${boss.uid}`, fields: {} } }], 'owner');
 const out = await person('outside', true, 'example.com');
 const extra = await person('extra', true, 'naver.com', 'hanpro93@naver.com');
+const gmail = await person('gstudent', true, 'g.deu.ac.kr'), gUnverified = await person('gpending', false, 'G.DEU.AC.KR');
 
 
 console.log('— 가입 주소와 인증');
+check('@g.deu.ac.kr 학교 메일도 인증 후 프로필을 만들 수 있다', await create(`users/${gmail.uid}`, fresh(gmail), gmail.token), true);
+check('@g.deu.ac.kr 학교 메일도 인증 전에는 활동할 수 없다', await create(`users/${gUnverified.uid}`, fresh(gUnverified), gUnverified.token), false);
 check('등록된 기타 이메일은 인증 후 프로필을 만들 수 있다', await create(`users/${extra.uid}`, fresh(extra), extra.token), true);
 await post(id(`projects/${P}/accounts:update`), { localId: extra.uid, emailVerified: false }, 'owner');
 const extraUnverifiedToken = (await post(id('accounts:signInWithPassword'), { email: extra.email, password: 'test-pass-1234', returnSecureToken: true })).body.idToken;
@@ -93,7 +96,7 @@ check('인증된 학교 메일 회원은 게임을 등록한다', await create(`
 check('비로그인은 게임을 등록하지 못한다', await create(`games/${gid('x1')}`, game(a)), false);
 check('이메일 미인증 회원은 게임을 등록하지 못한다', await create(`games/${gid('x2')}`, game(b), b.token), false);
 check('외부 이메일은 인증해도 게임을 등록하지 못한다', await create(`games/${gid('o1')}`, game(out), out.token), false);
-for (const d of ['deu.ac.kr', 'mail.deu.ac.kr', 'x.office.deu.ac.kr', 'office.deu.ac.kr.example.com', 'officexdeu.ac.kr', 'evil-office.deu.ac.kr']) {
+for (const d of ['deu.ac.kr', 'mail.deu.ac.kr', 'x.office.deu.ac.kr', 'office.deu.ac.kr.example.com', 'officexdeu.ac.kr', 'evil-office.deu.ac.kr', 'x.g.deu.ac.kr', 'evil-g.deu.ac.kr', 'gxdeu.ac.kr', 'g.deu.ac.kr.example.com', 'go.deu.ac.kr']) {
   const f = await person('fake', true, d);
   check(`${d} 주소는 게임을 등록하지 못한다`, await create(`games/${gid('f' + d.length + d[0])}`, game(f), f.token), false);
 }

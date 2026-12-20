@@ -4,11 +4,11 @@ service cloud.firestore {
     function signedIn() { return request.auth != null && request.auth.token.get('name', '').size() > 0 && request.auth.token.name.size() <= 20; }
     function isAdmin() { return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
 
-    // 회원: @office.deu.ac.kr 이메일로 가입하고 이메일 인증까지 마친 사람. 글쓰기는 모두 회원만 할 수 있습니다.
-    // 바꿀 때는 docs/js/config.js의 SCHOOL_DOMAIN도 함께 바꾸세요.
+    // 회원: @office.deu.ac.kr 또는 @g.deu.ac.kr 이메일로 가입하고 이메일 인증까지 마친 사람. 글쓰기는 모두 회원만 할 수 있습니다.
+    // 바꿀 때는 docs/js/config.js의 SCHOOL_DOMAINS도 함께 바꾸세요.
     function member() {
       return signedIn() && request.auth.token.email_verified == true
-        && (request.auth.token.get('email', '').lower().matches('[^@]+@office[.]deu[.]ac[.]kr')
+        && (request.auth.token.get('email', '').lower().matches('[^@]+@(office|g)[.]deu[.]ac[.]kr')
           || request.auth.token.get('email', '').lower() in ['hanpro93@naver.com']);
     }
 

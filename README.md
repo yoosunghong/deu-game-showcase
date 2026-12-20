@@ -64,7 +64,7 @@ firebase deploy --only firestore:rules --project deu-game-showcase
 
 - **사이트 이름, 소개, 장르:** `docs/js/config.js`에서 바꿉니다. 브라우저 탭의 초기 제목은 `docs/index.html`에 있습니다.
 - **관리자:** 가입한 뒤 Authentication의 사용자 목록에서 UID를 복사하고, Firestore에 `admins` 컬렉션을 만들어 문서 ID를 그 UID로 둡니다. 관리자는 모든 게임, 피드백, 프로필을 삭제할 수 있습니다.
-- **학교 이메일 주소:** `firestore.rules`의 `member()`와 `docs/js/config.js`의 `SCHOOL_DOMAIN`을 함께 바꾸고 규칙을 다시 게시합니다.
+- **학교 이메일 주소:** `firestore.rules`의 `member()`와 `docs/js/config.js`의 `SCHOOL_DOMAINS`를 함께 바꾸고 규칙을 다시 게시합니다.
 - **기타 이메일:** `docs/js/config.js`의 `EXTRA_EMAILS`와 `firestore.rules`의 `member()`에 소문자 전체 주소를 동일하게 추가하고 규칙과 사이트를 배포합니다. 주소 목록은 공개됩니다. 이메일 인증은 필수입니다.
 - Firebase Authentication 자체는 다른 주소의 가입을 막지 못합니다. 그런 계정은 만들어져도 아무것도 쓸 수 없고, Authentication 사용자 목록에서 지우면 됩니다.
 
