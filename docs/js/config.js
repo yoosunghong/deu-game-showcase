@@ -5,7 +5,7 @@ export const SITE = {
   intro: '게임공학과 학생들이 만든 게임입니다. 영상을 보고, 직접 플레이하고, 만든 사람에게 피드백을 남겨 주세요.',
 };
 
-// 이 주소(@office.deu.ac.kr)의 이메일로만 가입하고 활동할 수 있습니다.
+// 학교 이메일과 사전에 등록된 기타 이메일로 가입하고 활동할 수 있습니다.
 // 화면 안내용입니다. 실제로 막는 곳은 firestore.rules의 member()이니 함께 바꾸세요.
 export const SCHOOL_DOMAIN = 'office.deu.ac.kr';
 export const EXTRA_EMAILS = ['hanpro93@naver.com'];

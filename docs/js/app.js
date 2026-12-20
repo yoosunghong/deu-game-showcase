@@ -1,6 +1,6 @@
-import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, STATUS, STORES, REASONS } from './config.js?v=f5f1c05f55';
-import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=f5f1c05f55';
-import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=f5f1c05f55';
+import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, STATUS, STORES, REASONS } from './config.js?v=6cdc9cb2eb';
+import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=6cdc9cb2eb';
+import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=6cdc9cb2eb';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -685,6 +685,6 @@ async function route() {
 addEventListener('hashchange', () => { scrollTo(0, 0); main.focus({ preventScroll: true }); route(); });
 
 try {
-  api = await import('./firebase.js?v=f5f1c05f55');
+  api = await import('./firebase.js?v=6cdc9cb2eb');
   api.onUser(u => { user = u; route(); });
 } catch (e) { console.error(e); show('오류', '<p class="band">서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); }
