@@ -10,7 +10,7 @@
 | 이미지 | 10장, 한 장에 약 500KB | `games/{id}/images/{imageId}` | 누구나 |
 | 대표 이미지 썸네일 (480x270) | 1장, 약 78KB | `games/{id}`의 `cover` | 누구나 (목록 표지) |
 | 팀원 역할, 닉네임 | 8명 | `games/{id}`의 `members` | 누구나 |
-| 팀원 연락처 (전화번호나 이메일) | 8명 | `games/{id}/private/contacts` | 학교 메일 인증 회원만 |
+| 팀원 연락처 (전화번호나 이메일) | 8명 | `games/{id}/private/contacts` | 이메일 인증 회원만 |
 | 출시 여부 (개발 중, 출시) | 1개 | `games/{id}`의 `status` | 누구나 |
 | 출시 플랫폼 (스토어) | 출시면 1~8개 | `games/{id}`의 `stores` | 누구나 |
 | 좋아요 | 회원마다 1번 | `games/{id}/likes/{uid}`, 수는 `likeCount` | 누구나 |
@@ -23,7 +23,7 @@
 
 - 화면: GitHub Pages (`docs/` 폴더, 빌드 과정 없음)
 - 계정, 게임, 피드백, 프로필: Firebase Authentication, Cloud Firestore
-- 가입과 활동은 `@office.deu.ac.kr` 이메일로 가입하고 이메일 인증을 마친 회원만 할 수 있습니다.
+- 가입과 활동은 학교 이메일 또는 사전 등록된 이메일로 가입하고 이메일 인증을 마친 회원만 할 수 있습니다.
 
 ## 1. Firebase 연결
 
@@ -65,6 +65,7 @@ firebase deploy --only firestore:rules --project deu-game-showcase
 - **사이트 이름, 소개, 장르:** `docs/js/config.js`에서 바꿉니다. 브라우저 탭의 초기 제목은 `docs/index.html`에 있습니다.
 - **관리자:** 가입한 뒤 Authentication의 사용자 목록에서 UID를 복사하고, Firestore에 `admins` 컬렉션을 만들어 문서 ID를 그 UID로 둡니다. 관리자는 모든 게임, 피드백, 프로필을 삭제할 수 있습니다.
 - **학교 이메일 주소:** `firestore.rules`의 `member()`와 `docs/js/config.js`의 `SCHOOL_DOMAIN`을 함께 바꾸고 규칙을 다시 게시합니다.
+- **기타 이메일:** `docs/js/config.js`의 `EXTRA_EMAILS`와 `firestore.rules`의 `member()`에 소문자 전체 주소를 동일하게 추가하고 규칙과 사이트를 배포합니다. 주소 목록은 공개됩니다. 이메일 인증은 필수입니다.
 - Firebase Authentication 자체는 다른 주소의 가입을 막지 못합니다. 그런 계정은 만들어져도 아무것도 쓸 수 없고, Authentication 사용자 목록에서 지우면 됩니다.
 
 ## 권한
@@ -72,7 +73,7 @@ firebase deploy --only firestore:rules --project deu-game-showcase
 | 하는 일 | 필요한 조건 |
 |---|---|
 | 게임, 피드백, 프로필, 상점 보기 | 없음 |
-| 게임 등록, 피드백, 아이템 구매, 꾸미기 | `@office.deu.ac.kr`로 가입하고 이메일 인증 |
+| 게임 등록, 피드백, 아이템 구매, 꾸미기 | 학교 이메일 또는 사전 등록된 이메일로 가입하고 이메일 인증 |
 | 게임 수정 | 등록자, 관리자 |
 | 게임 삭제 | 등록자, 관리자 |
 | 피드백 삭제 | 작성자, 그 게임의 등록자, 관리자 |

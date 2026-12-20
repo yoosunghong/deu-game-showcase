@@ -1,6 +1,6 @@
-import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, STATUS, STORES, REASONS } from './config.js?v=b5121a60db';
-import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=b5121a60db';
-import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=b5121a60db';
+import { SITE, SCHOOL_DOMAIN, isSchool, GENRES, PLATFORMS, STATUS, STORES, REASONS } from './config.js?v=f5f1c05f55';
+import { SLOTS, ITEMS, SKINS, HAIRS, REWARD, DEFAULT_LOOK, levelOf, xpFor, itemById } from './items.js?v=f5f1c05f55';
+import { cover, arcade, avatar, youtubeId, videoOf, isPicture } from './art.js?v=f5f1c05f55';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -273,7 +273,7 @@ async function detail(t, id) {
     : `<a class="btn like" href="${user ? `#/verify?next=${here()}` : `#/login?next=${here()}`}" title="${user ? '이메일 인증 뒤 누를 수 있습니다' : '로그인하고 누르기'}"><i aria-hidden="true">♡</i> 좋아요 <span class="num" id="lc">${g.likeCount}</span></a>`;
   const adminBox = user?.admin ? `<div class="row admin-tools"><span class="tag">관리자</span><button class="btn" id="hide">${g.hidden ? '숨김 풀기' : '숨기기'}</button><button class="btn" id="feature">${g.featured ? '추천 해제' : '첫 화면 추천'}</button></div>` : '';
   const talk = !user ? `<p><a class="btn main" href="#/login?next=${here()}">로그인하고 피드백 남기기</a></p>`
-    : !isMember() ? `<p>피드백은 학교 이메일 인증을 마친 회원만 남길 수 있습니다. <a href="#/verify?next=${here()}">인증하러 가기</a></p>`
+    : !isMember() ? `<p>피드백은 이메일 인증을 마친 회원만 남길 수 있습니다. <a href="#/verify?next=${here()}">인증하러 가기</a></p>`
     : `<form id="cf"><label>${esc(user.name)} 이름으로 남기기<textarea id="ct" name="text" required maxlength="1000" placeholder="좋았던 점과 아쉬웠던 점을 구체적으로 적어 주세요."></textarea></label>
       <p class="note" id="hint">${mine ? '내 게임에 남긴 피드백에는 보상이 없습니다.' : `${REWARD.feedbackMin}자 이상 남기면 +${REWARD.feedback.xp} XP, +${REWARD.feedback.coins} 코인을 받습니다. 게임마다 한 번입니다.`}</p>
       <p class="err" role="alert"></p><div><button class="btn main">피드백 남기기</button></div></form>`;
@@ -282,7 +282,7 @@ async function detail(t, id) {
   ${pics.length ? `<div class="gallery" id="gallery" aria-busy="true"><div class="shot">${cover(g)}</div>${pics.length > 1 ? `<ul class="shots" aria-label="게임 이미지 ${pics.length}장"></ul>` : ''}</div>` : ''}
   </div><div class="side"><h1>${esc(g.title)}</h1><p>${esc(g.summary)}</p>
   <dl><dt>상태</dt><dd>${statusTag(g)}${g.status === 'released' && g.stores.length ? ` ${esc(g.stores.join(', '))}` : ''}</dd><dt>팀</dt><dd>${esc(g.team)}</dd><dt>장르</dt><dd>${esc(g.genre)}</dd><dt>연도</dt><dd>${esc(g.year)}</dd><dt>플랫폼</dt><dd>${esc(g.platform)}</dd><dt>등록</dt><dd id="owner">${who(g.ownerName)}</dd></dl>
-  ${g.members?.length ? `<div class="stack crew-box"><h3>팀원</h3><ul class="crew-list">${g.members.map((m, i) => `<li><span class="role">${esc(m.role || '팀원')}</span><b>${esc(m.name)}</b><span class="ct" data-i="${i}"></span></li>`).join('')}</ul>${isMember() ? '' : '<p class="note">연락처는 학교 이메일 인증 회원에게만 보입니다.</p>'}</div>` : ''}
+  ${g.members?.length ? `<div class="stack crew-box"><h3>팀원</h3><ul class="crew-list">${g.members.map((m, i) => `<li><span class="role">${esc(m.role || '팀원')}</span><b>${esc(m.name)}</b><span class="ct" data-i="${i}"></span></li>`).join('')}</ul>${isMember() ? '' : '<p class="note">연락처는 이메일 인증 회원에게만 보입니다.</p>'}</div>` : ''}
   ${links.length ? `<div class="stack links">${links.map((l, i) => `<a class="btn${i ? '' : ' go'}" href="${esc(l.u.href)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(l, l.u.hostname))}</a>`).join('')}<p class="note">링크는 모두 외부 사이트로 이동합니다.</p></div>` : '<p class="note">아직 공개된 링크가 없습니다.</p>'}
   <div class="row">${likeBtn}${isMember() && !mine ? '<button class="text" id="rep-game">신고</button>' : ''}</div>
   ${canEdit(g) ? `<div class="row"><a class="btn" href="#/edit/${esc(g.id)}">수정</a><button class="btn bad" id="del">삭제</button></div>` : ''}${adminBox}<p class="err" id="msg" role="alert"></p>
@@ -390,7 +390,7 @@ async function edit(t, id) {
   <div id="stores" class="stack stores"${g.status === 'released' ? '' : ' hidden'}><span>출시 플랫폼<small class="hint">출시한 곳을 모두 고르세요. 목록에 없으면 아래에 직접 적습니다. 최대 8개.</small></span>
   <div class="row">${STORES.map(x => `<label class="choice"><input type="checkbox" name="store" value="${esc(x)}"${(g.stores || []).includes(x) ? ' checked' : ''}> ${esc(x)}</label>`).join('')}</div>
   <label>직접 입력<small>쉼표로 나눠 적습니다. 예: Tapping, 원스토어</small><input id="g-store-etc" maxlength="200" value="${esc((g.stores || []).filter(x => !STORES.includes(x)).join(', '))}"></label></div></fieldset>
-  <div class="f" role="group" aria-labelledby="crew-h"><span id="crew-h">팀원</span><small class="hint">선택 항목입니다. 최대 ${MAX_CREW}명. 역할과 닉네임은 누구나 보고, 연락처는 학교 이메일 인증 회원에게만 보입니다. 팀원에게 동의를 받고 적어 주세요.</small>
+  <div class="f" role="group" aria-labelledby="crew-h"><span id="crew-h">팀원</span><small class="hint">선택 항목입니다. 최대 ${MAX_CREW}명. 역할과 닉네임은 누구나 보고, 연락처는 이메일 인증 회원에게만 보입니다. 팀원에게 동의를 받고 적어 주세요.</small>
   <ul class="crew-rows" id="crew">${(g.members || []).map((m, i) => crewRow(m, contacts[i] || '')).join('')}</ul>
   <datalist id="roles">${ROLES.map(r => `<option value="${esc(r)}">`).join('')}</datalist><div><button type="button" class="btn" id="add-crew">팀원 추가</button></div></div>
   <div class="f" role="group" aria-labelledby="link-h"><span id="link-h">링크</span><small class="hint">선택 항목입니다. 최대 ${MAX_LINKS}개. 빌드는 구글 드라이브, itch.io, GitHub Releases 같은 공유 주소를, 영상은 유튜브 주소를 넣어 주세요. 첫 유튜브 영상이 게임 화면에 나옵니다.</small>
@@ -488,7 +488,7 @@ async function edit(t, id) {
 }
 
 function schoolOnly() {
-  sheet('학교 이메일이 필요합니다', `<p>이 사이트는 학교 이메일(@${esc(SCHOOL_DOMAIN)})로 가입한 계정만 쓸 수 있습니다. 지금 계정은 ${esc(user.email)}입니다.</p>
+  sheet('가입이 허용된 이메일이 필요합니다', `<p>학교 이메일(@${esc(SCHOOL_DOMAIN)}) 또는 사전에 등록된 이메일로 가입한 계정만 쓸 수 있습니다. 지금 계정은 ${esc(user.email)}입니다.</p>
   <div class="row"><button class="btn main" id="swap">로그아웃하고 학교 메일로 가입</button><a class="btn" href="#/">게임 둘러보기</a></div><p class="err" id="msg" role="alert"></p>`);
   onClick('#swap', async () => { await api.logout(); go('/join'); });
 }
@@ -520,11 +520,11 @@ function login(t, _, p) {
 function join(t, _, p) {
   if (user) return arrive(p);
   sheet('회원가입', `<form id="jf"><label>닉네임<small>게임과 피드백에 공개됩니다. 나중에 내 아바타 화면에서 바꿀 수 있습니다.</small><input id="j-name" name="name" required maxlength="20" autocomplete="nickname"></label>
-  <label>학교 이메일<small>@${esc(SCHOOL_DOMAIN)} 주소만 가입할 수 있습니다. 가입하면 인증 메일이 갑니다. 이메일은 공개되지 않습니다.</small><input id="j-email" name="email" type="email" required autocomplete="email" placeholder="학번@${esc(SCHOOL_DOMAIN)}"></label>${passInput('j-pw', 'new')}<p class="err" role="alert"></p><button class="btn main">가입하기</button></form>
+  <label>이메일<small>학교 이메일(@${esc(SCHOOL_DOMAIN)}) 또는 사전에 등록된 이메일로 가입할 수 있습니다. 가입하면 인증 메일이 갑니다. 이메일은 공개되지 않습니다.</small><input id="j-email" name="email" type="email" required autocomplete="email" placeholder="학번@${esc(SCHOOL_DOMAIN)}"></label>${passInput('j-pw', 'new')}<p class="err" role="alert"></p><button class="btn main">가입하기</button></form>
   <p class="note">가입하면 닉네임과 이메일이 저장됩니다. <a href="#/privacy">개인정보 안내</a></p>`);
   onSubmit($('#jf'), d => {
     if (!d.name) throw new Error('닉네임을 입력해 주세요.');
-    if (!isSchool(d.email)) throw new Error(`학교 이메일(@${SCHOOL_DOMAIN})로만 가입할 수 있습니다.`);
+    if (!isSchool(d.email)) throw new Error(`학교 이메일(@${SCHOOL_DOMAIN}) 또는 사전에 등록된 이메일로 가입할 수 있습니다.`);
     return api.signup(d.name, d.email, d.password);
   });
 }
@@ -606,7 +606,7 @@ function shop(t) {
     <h3>${esc(i.name)}</h3><p class="row">${coins(i.price)}<span class="lv num${lv(p) < i.level ? ' locked' : ''}">Lv.${i.level}</span>${p?.owned.includes(i.id) ? '<span class="tag">보유</span>' : ''}</p>${action(i)}</li>`;
   show('상점', `<section class="band"><div class="in stack">
   <div class="profile"><div class="big">${avatar(base, '내 아바타')}</div><div class="stack"><h1>상점</h1>
-    ${p ? levelBox(p) : '<p>가입하고 학교 이메일을 인증하면 코인을 받아 아이템을 살 수 있습니다.</p>'}
+    ${p ? levelBox(p) : '<p>가입하고 이메일을 인증하면 코인을 받아 아이템을 살 수 있습니다.</p>'}
     <p class="note">아이템 그림은 내 아바타가 입었을 때의 모습입니다. 산 아이템은 <a href="#/me">내 아바타</a>에서도 바꿔 입을 수 있습니다.</p></div></div>
   <p class="err" id="msg" role="alert"></p>
   ${SLOTS.map(s => `<div class="stack"><h2>${s.name}</h2><ul class="items">${ITEMS.filter(i => i.slot === s.id).map(tile).join('')}</ul></div>`).join('')}
@@ -665,8 +665,8 @@ async function admin(t) {
   });
 }
 
-const privacy = () => sheet('개인정보 안내', `<p>가입할 때 학교 이메일, 비밀번호, 닉네임을 받습니다. 이메일은 로그인, 본인 인증, 비밀번호 재설정에만 쓰고 다른 이용자에게 보이지 않습니다.</p>
-  <p>닉네임, 레벨, 코인, 아바타는 프로필로 공개되고, 등록한 게임과 피드백에 함께 보입니다.</p><p>게임을 등록할 때 팀원의 역할, 닉네임, 연락처를 적을 수 있습니다. 역할과 닉네임은 공개되고, 연락처는 학교 이메일 인증을 마친 회원에게만 보입니다. 등록하는 사람이 팀원의 동의를 받고 적어야 하며, 게임을 수정하거나 삭제하면 함께 바뀌거나 지워집니다.</p>
+const privacy = () => sheet('개인정보 안내', `<p>가입할 때 이메일, 비밀번호, 닉네임을 받습니다. 이메일은 로그인, 본인 인증, 비밀번호 재설정에만 쓰고 다른 이용자에게 보이지 않습니다.</p>
+  <p>닉네임, 레벨, 코인, 아바타는 프로필로 공개되고, 등록한 게임과 피드백에 함께 보입니다.</p><p>게임을 등록할 때 팀원의 역할, 닉네임, 연락처를 적을 수 있습니다. 역할과 닉네임은 공개되고, 연락처는 이메일 인증을 마친 회원에게만 보입니다. 등록하는 사람이 팀원의 동의를 받고 적어야 하며, 게임을 수정하거나 삭제하면 함께 바뀌거나 지워집니다.</p>
   <p>정보는 Google의 Firebase에 저장되며 비밀번호 원문은 운영자도 볼 수 없습니다.</p>
   <p>내 아바타 화면에서 언제든 탈퇴할 수 있고, 탈퇴하면 계정과 프로필이 삭제됩니다. 등록한 게임과 피드백은 탈퇴 전에 직접 삭제할 수 있습니다.</p>`, false);
 const missing = () => sheet('찾을 수 없습니다', '<p>삭제되었거나 주소가 잘못되었습니다.</p><div><a class="btn main" href="#/">게임 목록으로</a></div>', false);
@@ -685,6 +685,6 @@ async function route() {
 addEventListener('hashchange', () => { scrollTo(0, 0); main.focus({ preventScroll: true }); route(); });
 
 try {
-  api = await import('./firebase.js?v=b5121a60db');
+  api = await import('./firebase.js?v=f5f1c05f55');
   api.onUser(u => { user = u; route(); });
 } catch (e) { console.error(e); show('오류', '<p class="band">서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); }

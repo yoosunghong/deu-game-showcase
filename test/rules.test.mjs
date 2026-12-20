@@ -8,8 +8,8 @@ const call = async (method, url, body, token) => {
 };
 const post = (url, body, token) => call('POST', url, body, token);
 const id = path => `${AUTH}/identitytoolkit.googleapis.com/v1/${path}?key=demo`;
-async function person(name, verified, domain = 'office.deu.ac.kr') {
-  const email = `${name}-${run}@${domain}`, password = 'test-pass-1234';
+async function person(name, verified, domain = 'office.deu.ac.kr', address) {
+  const email = address || `${name}-${run}@${domain}`, password = 'test-pass-1234';
   const uid = (await post(id('accounts:signUp'), { email, password })).body.localId;
   await post(id(`projects/${P}/accounts:update`), { localId: uid, displayName: name, emailVerified: verified }, 'owner');
   return { uid, name, email, token: (await post(id('accounts:signInWithPassword'), { email, password, returnSecureToken: true })).body.idToken };
@@ -80,8 +80,14 @@ const wear = (u, look) => patch(`users/${u.uid}`, { look: { ...LOOK, ...look } }
 const a = await person('maker', true), b = await person('visitor', false), c = await person('other', true), e = await person('third', true), boss = await person('boss', true);
 await commit([{ update: { name: `${DOCS}/admins/${boss.uid}`, fields: {} } }], 'owner');
 const out = await person('outside', true, 'example.com');
+const extra = await person('extra', true, 'naver.com', 'hanpro93@naver.com');
+
 
 console.log('— 가입 주소와 인증');
+check('등록된 기타 이메일은 인증 후 프로필을 만들 수 있다', await create(`users/${extra.uid}`, fresh(extra), extra.token), true);
+await post(id(`projects/${P}/accounts:update`), { localId: extra.uid, emailVerified: false }, 'owner');
+const extraUnverifiedToken = (await post(id('accounts:signInWithPassword'), { email: extra.email, password: 'test-pass-1234', returnSecureToken: true })).body.idToken;
+check('등록된 기타 이메일도 인증 전에는 활동할 수 없다', await create(`games/${gid('extra-unverified')}`, game(extra), extraUnverifiedToken), false);
 for (const u of [a, c, boss]) await create(`users/${u.uid}`, fresh(u), u.token);
 check('인증된 학교 메일 회원은 게임을 등록한다', await create(`games/${gid('g')}`, game(a), a.token), true);
 check('비로그인은 게임을 등록하지 못한다', await create(`games/${gid('x1')}`, game(a)), false);

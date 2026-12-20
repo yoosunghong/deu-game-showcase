@@ -8,7 +8,8 @@ service cloud.firestore {
     // 바꿀 때는 docs/js/config.js의 SCHOOL_DOMAIN도 함께 바꾸세요.
     function member() {
       return signedIn() && request.auth.token.email_verified == true
-        && request.auth.token.get('email', '').lower().matches('[^@]+@office[.]deu[.]ac[.]kr');
+        && (request.auth.token.get('email', '').lower().matches('[^@]+@office[.]deu[.]ac[.]kr')
+          || request.auth.token.get('email', '').lower() in ['hanpro93@naver.com']);
     }
 
     function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }

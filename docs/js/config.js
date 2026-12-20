@@ -8,7 +8,11 @@ export const SITE = {
 // 이 주소(@office.deu.ac.kr)의 이메일로만 가입하고 활동할 수 있습니다.
 // 화면 안내용입니다. 실제로 막는 곳은 firestore.rules의 member()이니 함께 바꾸세요.
 export const SCHOOL_DOMAIN = 'office.deu.ac.kr';
-export const isSchool = email => String(email || '').toLowerCase().split('@').pop() === SCHOOL_DOMAIN;
+export const EXTRA_EMAILS = ['hanpro93@naver.com'];
+export const isSchool = email => {
+  const value = String(email || '').toLowerCase();
+  return /^[^@]+@[^@]+$/.test(value) && (value.split('@')[1] === SCHOOL_DOMAIN || EXTRA_EMAILS.includes(value));
+};
 
 export const GENRES = ['액션', '플랫포머', '퍼즐', 'RPG', '전략', '시뮬레이션', '캐주얼', '공포', '기타'];
 export const PLATFORMS = ['Windows', 'macOS', '웹 브라우저', 'Android', 'iOS', 'VR'];
